@@ -1,0 +1,2 @@
+# Keep Bun's generated self-contained HTML byte-for-byte, including blank indent.
+server/frozen.html whitespace=-blank-at-eol

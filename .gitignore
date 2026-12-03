@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+*.sqlite*
+*.log
+.env*
+dist/
+coverage/
+artifacts/

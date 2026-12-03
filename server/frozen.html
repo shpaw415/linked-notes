@@ -1,0 +1,3083 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Linked Notes</title>
+    
+  <style>/* server/styles.css */
+:root {
+  --buncss-light: initial;
+  --buncss-dark: ;
+  color-scheme: light;
+  --bg: #f7f6f9;
+  --surface: #fff;
+  --text: #25222c;
+  --muted: #686271;
+  --border: #e3dfe9;
+  --control-border: #948b9f;
+  --accent: #6441b8;
+  --link: #6441b8;
+  --accent-text: #fff;
+  --danger: #af2532;
+  --tint: #eee8f8;
+  --hover: #f0edf5;
+  --code: #f1eef6;
+  --focus: #7040cd;
+  --overlay: #16102066;
+  --shadow: #24163818;
+  --radius: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --buncss-light: ;
+    --buncss-dark: initial;
+    color-scheme: dark;
+    --bg: #16141a;
+    --surface: #1e1b24;
+    --text: #f1edf7;
+    --muted: #b5aebe;
+    --border: #39323f;
+    --control-border: #7f738f;
+    --accent: #7047bd;
+    --link: #c9adff;
+    --danger: #ff9aa9;
+    --tint: #332547;
+    --hover: #302a38;
+    --code: #282230;
+    --focus: #c6a3ff;
+    --overlay: #0008;
+    --shadow: #0004;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: normal;
+  border-radius: 7px;
+  min-height: 36px;
+  padding: 8px 13px;
+}
+
+button:hover {
+  background: var(--hover);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: .55;
+}
+
+input, select, textarea {
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  border-radius: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+a {
+  color: var(--link);
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+h1, h2, h3, p {
+  margin-top: 0;
+}
+
+h1 {
+  letter-spacing: -.035em;
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+h2 {
+  letter-spacing: -.02em;
+  font-size: 20px;
+}
+
+h3 {
+  font-size: 14px;
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.primary:hover {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+
+.text-button {
+  background: none;
+  border-color: #0000;
+}
+
+.danger-text {
+  color: var(--danger);
+}
+
+.danger-button {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.muted, .fineprint, .login-footer {
+  color: var(--muted);
+}
+
+.label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.field {
+  display: block;
+  min-width: 0;
+}
+
+.icon-button {
+  min-width: 38px;
+  padding: 7px 10px;
+  font-size: 18px;
+}
+
+.eyebrow, .section-label {
+  letter-spacing: .12em;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.skip-link {
+  position: absolute;
+  background: var(--surface);
+  z-index: 100;
+  padding: 10px;
+  top: -100px;
+  left: 12px;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+.boot {
+  padding: 40px;
+}
+
+.full {
+  width: 100%;
+}
+
+.topbar {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  align-items:  center;
+  gap: 24px;
+  min-height: 66px;
+  padding: 12px 22px;
+}
+
+.brand {
+  display: flex;
+  letter-spacing: -.025em;
+  align-items:  center;
+  gap: 10px;
+  min-width: 185px;
+  font-size: 17px;
+}
+
+.brand-logo {
+  display: grid;
+  color: var(--link);
+  background: var(--tint);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  place-content:  center;
+  width: 33px;
+  height: 33px;
+  font-size: 23px;
+}
+
+.vault-select {
+  background: var(--bg);
+  border-color: var(--border);
+  max-width: 240px;
+  font-weight: 600;
+}
+
+.top-actions {
+  display: flex;
+  align-items:  center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.identity {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+  font-size: 12px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 263px minmax(0, 1fr);
+  height: calc(100dvh - 66px);
+  min-height: 550px;
+}
+
+.sidebar {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 14px 12px;
+}
+
+.sidebar-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.sidebar-tools .primary {
+  flex: 1;
+}
+
+.sidebar input[type="search"] {
+  border-color: var(--border);
+  padding: 9px 10px;
+  font-size: 12px;
+}
+
+.sidebar-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  gap: 3px;
+  padding-bottom: 9px;
+}
+
+.sidebar-tabs button {
+  color: var(--muted);
+  background: none;
+  border: 0;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.sidebar-tabs button[aria-pressed="true"] {
+  color: var(--link);
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.note-tree {
+  overflow: auto;
+  scrollbar-width: thin;
+  flex: 1;
+  min-height: 0;
+}
+
+.tree-count {
+  color: var(--muted);
+  margin-bottom: 13px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.note-item {
+  display: flex;
+  text-align: left;
+  background: none;
+  border: 0;
+  align-items:  center;
+  gap: 10px;
+  width: 100%;
+  min-height: 37px;
+  margin: 2px 0;
+  padding: 8px 10px;
+}
+
+.note-glyph {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.note-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.note-item.active {
+  background: var(--tint);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.folder {
+  margin: 6px 0;
+}
+
+.folder summary {
+  cursor: pointer;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  padding: 6px 7px;
+  font-size: 12px;
+}
+
+.folder .note-item, .folder .folder {
+  width: calc(100% - 8px);
+  margin-left: 8px;
+}
+
+.sidebar-bottom {
+  display: flex;
+  border-top: 1px solid var(--border);
+  gap: 6px;
+  padding-top: 12px;
+}
+
+.sidebar-bottom button {
+  background: none;
+  flex: 1;
+  font-size: 12px;
+}
+
+.main-content {
+  display: flex;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  overflow: auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.welcome {
+  width: 100%;
+  max-width: 780px;
+  margin: auto;
+  padding: 50px;
+}
+
+.welcome-symbol {
+  display: grid;
+  color: var(--link);
+  background: var(--tint);
+  border-radius: 20px;
+  place-content:  center;
+  width: 66px;
+  height: 66px;
+  margin-bottom: 30px;
+  font-size: 42px;
+}
+
+.welcome > p.muted {
+  max-width: 480px;
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.welcome-tips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  gap: 24px;
+  margin-top: 50px;
+  padding-top: 28px;
+}
+
+.welcome-tips h2 {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.welcome-tips p {
+  font-size: 12px;
+}
+
+.note-top {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  align-items:  end;
+  gap: 12px;
+  padding: 21px 24px 16px;
+}
+
+.note-heading {
+  flex: 1;
+  min-width: 180px;
+}
+
+.note-heading .label {
+  text-transform: uppercase;
+  color: var(--muted);
+  letter-spacing: .08em;
+  font-size: 9px;
+}
+
+.note-heading input {
+  background: none;
+  border-color: #0000;
+  padding: 3px 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.note-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.note-controls button {
+  font-size: 12px;
+}
+
+.format-bar {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  align-items:  center;
+  gap: 14px;
+  padding: 10px 22px;
+}
+
+.segmented {
+  display: flex;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: -moz-fit-content;
+  width: fit-content;
+  padding: 3px;
+}
+
+.segmented button {
+  color: var(--muted);
+  background: none;
+  border-color: #0000;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+.format-actions {
+  display: flex;
+  gap: 3px;
+}
+
+.format-actions button {
+  background: none;
+  border: 0;
+  min-width: 31px;
+  min-height: 28px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+
+.format-bar > .text-button {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.note-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  min-height: 0;
+}
+
+.source {
+  border: 0;
+  border-right: 1px solid var(--border);
+  resize: none;
+  outline-offset: -4px;
+  tab-size: 2;
+  border-radius: 0;
+  width: 100%;
+  min-height: 300px;
+  padding: 30px 24px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.preview {
+  overflow: auto;
+  min-width: 0;
+  padding: 30px 28px;
+}
+
+.editor-panes[data-mode="write"], .editor-panes[data-mode="read"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.editor-panes[data-mode="write"] .preview, .editor-panes[data-mode="read"] .source {
+  display: none;
+}
+
+.inspector {
+  border-left: 1px solid var(--border);
+  overflow: auto;
+  padding: 25px 18px;
+  font-size: 12px;
+}
+
+.inspector h3 {
+  margin-bottom: 25px;
+  font-size: 12px;
+}
+
+.section-label {
+  margin: 26px 0 12px;
+  font-size: 9px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tag, .pill {
+  background: var(--tint);
+  color: var(--link);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.connection {
+  display: block;
+  text-align: left;
+  color: var(--link);
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 0;
+  font-size: 12px;
+}
+
+.editor-footer {
+  display: flex;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 22px;
+  font-size: 10px;
+}
+
+.unsaved {
+  color: var(--link);
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+  max-width: 860px;
+  margin: 0 auto;
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.markdown h1 {
+  margin: 0 0 24px;
+  font-size: 29px;
+}
+
+.markdown h2 {
+  margin: 30px 0 14px;
+  font-size: 22px;
+}
+
+.markdown h3 {
+  margin: 25px 0 12px;
+  font-size: 17px;
+}
+
+.markdown p {
+  margin-bottom: 18px;
+}
+
+.markdown code {
+  background: var(--code);
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-family: ui-monospace, monospace;
+  font-size: .9em;
+}
+
+.markdown pre {
+  background: var(--code);
+  overflow: auto;
+  border-radius: 7px;
+  padding: 18px;
+  line-height: 1.6;
+}
+
+.markdown pre code {
+  white-space: pre;
+  padding: 0;
+}
+
+.markdown blockquote {
+  border-left: 3px solid var(--link);
+  background: var(--bg);
+  color: var(--muted);
+  margin: 20px 0;
+  padding: 12px 18px;
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 28px 0;
+}
+
+.markdown ul, .markdown ol {
+  padding-left: 23px;
+}
+
+.markdown li input {
+  width: auto;
+  margin-right: 9px;
+}
+
+.wiki {
+  display: inline;
+  background: var(--tint);
+  color: var(--link);
+  font-size: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border: 0;
+  min-height: auto;
+  padding: 1px 3px;
+}
+
+.wiki.missing {
+  text-decoration-style: dashed;
+  background: none;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.markdown th, .markdown td {
+  border: 1px solid var(--border);
+  text-align: left;
+  padding: 7px 12px;
+}
+
+.markdown th {
+  background: var(--bg);
+}
+
+.image-placeholder {
+  color: var(--muted);
+  border: 1px dashed var(--control-border);
+  display: inline-block;
+  border-radius: 5px;
+  padding: 5px 10px;
+}
+
+.graph-view {
+  overflow: auto;
+  flex: 1;
+  padding: 36px;
+}
+
+.graph-view svg {
+  display: block;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: 100%;
+  min-height: 300px;
+  margin: 22px 0;
+}
+
+.graph-view line {
+  stroke: var(--control-border);
+  stroke-opacity: .55;
+}
+
+.graph-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.graph-node circle {
+  fill: var(--link);
+}
+
+.graph-node text {
+  fill: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, sans-serif;
+  font-size: 11px;
+}
+
+.graph-node:hover circle {
+  stroke: var(--text);
+  stroke-width: 3px;
+}
+
+.graph-node:focus-visible circle {
+  stroke: var(--text);
+  stroke-width: 3px;
+}
+
+.empty {
+  color: var(--muted);
+  padding: 20px 10px;
+  font-size: 12px;
+}
+
+.modal {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 25px 80px var(--shadow);
+  border-radius: 14px;
+  width: min(820px, 100% - 32px);
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+}
+
+.modal::backdrop {
+  background: var(--overlay);
+}
+
+.modal-top {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  align-items:  center;
+  gap: 12px;
+  padding: 18px 22px;
+}
+
+.modal-top h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.modal-body {
+  overflow: auto;
+  max-height: calc(100dvh - 140px);
+  padding: 24px;
+}
+
+.modal-body > button {
+  margin: 10px 8px 8px 0;
+}
+
+.modal .field {
+  margin-bottom: 18px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.secret {
+  color: var(--text);
+  background: var(--bg);
+  margin: 8px 0;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.inline-form, .membership-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items:  end;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.inline-form .field, .membership-row .field {
+  flex: 1;
+  min-width: 140px;
+  margin-bottom: 0;
+}
+
+.membership-row > span {
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 120px;
+}
+
+.membership-row > select {
+  width: auto;
+  max-width: 170px;
+}
+
+.admin-content {
+  margin-top: 20px;
+}
+
+.admin-row {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  align-items:  center;
+  gap: 15px;
+  padding: 15px 0;
+}
+
+.admin-row > div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.admin-row p {
+  margin: 5px 0 0;
+  font-size: 12px;
+}
+
+.admin-row .pill {
+  margin-left: 10px;
+}
+
+.member-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  margin-bottom: 16px;
+  padding: 0 16px 10px;
+}
+
+.invite-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 24px 0;
+}
+
+.invite-form .field {
+  margin: 0;
+}
+
+.invite-form > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.sharing-help {
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  padding: 14px 16px;
+  font-size: 12px;
+}
+
+.sharing-help p {
+  margin-bottom: 6px;
+}
+
+.history-list {
+  display: flex;
+  overflow: auto;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin-bottom: 18px;
+}
+
+.history-row {
+  text-align: left;
+  font-size: 12px;
+}
+
+.revision-source {
+  width: 100%;
+  min-height: 250px;
+  font: 12px / 1.6 ui-monospace, monospace;
+}
+
+.notice {
+  position: fixed;
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px var(--shadow);
+  z-index: 1000;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  width: max-content;
+  max-width: min(740px, 100vw - 32px);
+  padding: 14px 19px;
+  font-size: 13px;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.notice.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.login-wrap {
+  display: grid;
+  background: var(--bg);
+  place-content:  center;
+  min-height: 100dvh;
+  padding: 30px 20px;
+}
+
+.login-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 12px 35px var(--shadow);
+  border-radius: 16px;
+  width: min(440px, 100vw - 40px);
+  padding: 38px;
+}
+
+.brand-mark {
+  color: var(--link);
+  background: var(--tint);
+  display: grid;
+  border-radius: 13px;
+  place-content:  center;
+  width: 50px;
+  height: 50px;
+  margin-bottom: 30px;
+  font-size: 32px;
+}
+
+.login-card h1 {
+  margin: 15px 0;
+  font-size: 31px;
+}
+
+.login-card > p.muted {
+  margin-bottom: 30px;
+}
+
+.login-card .field {
+  margin-bottom: 16px;
+}
+
+.fineprint {
+  margin: 20px 0 0;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.login-footer {
+  text-align: center;
+  max-width: 360px;
+  margin: 22px auto 0;
+  font-size: 11px;
+}
+
+.form-error {
+  color: var(--danger);
+  margin: 16px 0 0;
+  font-size: 12px;
+}
+
+.modal .login-wrap {
+  min-height: 0;
+  padding: 0;
+}
+
+.modal .login-card {
+  box-shadow: none;
+  border: 0;
+  max-width: 100%;
+  padding: 5px;
+}
+
+.mobile-only {
+  display: none;
+}
+
+@media (width <= 1200px) {
+  .note-work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspector {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    display: flex;
+    grid-row: 2;
+    flex-wrap: wrap;
+    align-items:  center;
+    gap: 8px 18px;
+    max-height: 150px;
+    padding: 12px 22px;
+  }
+
+  .inspector h3 {
+    width: 100%;
+    margin: 0;
+  }
+
+  .inspector .section-label, .inspector .muted {
+    margin: 0;
+  }
+
+  .connection {
+    width: auto;
+  }
+
+  .note-work {
+    overflow: auto;
+    grid-template-rows: minmax(250px, 1fr) auto;
+  }
+}
+
+@media (width <= 850px) {
+  .identity {
+    display: none;
+  }
+
+  .topbar {
+    gap: 12px;
+    padding: 10px 16px;
+  }
+
+  .brand {
+    min-width: 150px;
+  }
+
+  .workspace {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    padding: 18px 10px 12px;
+  }
+
+  .note-controls {
+    width: 100%;
+  }
+
+  .welcome {
+    padding: 32px;
+  }
+
+  .welcome-tips {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 30px;
+  }
+
+  .welcome-tips p {
+    margin-bottom: 5px;
+  }
+
+  .editor-panes {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .source {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    min-height: 300px;
+  }
+
+  .preview {
+    min-height: 260px;
+  }
+}
+
+@media (width <= 650px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    min-height: 112px;
+  }
+
+  .brand {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .brand-logo {
+    display: none;
+  }
+
+  .vault-select {
+    order: 3;
+    width: 100%;
+    max-width: none;
+    padding: 7px 10px;
+  }
+
+  .top-actions {
+    gap: 6px;
+  }
+
+  .top-actions button {
+    min-height: 34px;
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+    height: calc(100dvh - 112px);
+    min-height: 500px;
+  }
+
+  .sidebar {
+    display: none;
+    position: absolute;
+    background: var(--bg);
+    z-index: 10;
+    border-right: 1px solid var(--control-border);
+    box-shadow: 15px 0 35px var(--shadow);
+    width: min(300px, 100vw - 28px);
+    top: 0;
+    bottom: 0;
+    left: 0;
+  }
+
+  .mobile-menu .sidebar {
+    display: flex;
+  }
+
+  .mobile-only {
+    display: inline-block;
+  }
+
+  .main-content {
+    border-left: 0;
+  }
+
+  .note-top {
+    padding: 16px;
+  }
+
+  .note-heading input {
+    font-size: 16px;
+  }
+
+  .format-bar {
+    gap: 8px;
+    padding: 9px 14px;
+  }
+
+  .format-bar .segmented button {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+
+  .source, .preview {
+    padding: 22px 18px;
+  }
+
+  .editor-footer {
+    padding: 8px 16px;
+  }
+
+  .welcome {
+    padding: 32px 25px;
+  }
+
+  .welcome-symbol {
+    width: 50px;
+    height: 50px;
+    margin-bottom: 24px;
+    font-size: 32px;
+  }
+
+  .welcome-tips {
+    margin-top: 24px;
+  }
+
+  .graph-view {
+    padding: 24px 16px;
+  }
+
+  .modal {
+    width: calc(100% - 20px);
+  }
+
+  .modal-body {
+    padding: 18px 16px;
+  }
+
+  .modal-top {
+    padding: 14px 16px;
+  }
+
+  .modal-top h2 {
+    font-size: 16px;
+  }
+
+  .invite-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .membership-row {
+    align-items: stretch;
+  }
+
+  .membership-row > select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .admin-row .pill {
+    display: block;
+    width: -moz-fit-content;
+    width: fit-content;
+    margin-left: 0;
+  }
+
+  .login-card {
+    padding: 30px 25px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *:before, *:after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style></head>
+  <body>
+    <a href="#main" class="skip-link">Contenu / Content</a>
+    <div id="app"><p class="boot" role="status">Linked Notes · Connexion / Connecting…</p></div>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <noscript>Linked Notes nécessite JavaScript / requires JavaScript.</noscript>
+    
+  <script type="module">// server/model.ts
+function normalizePath(path) {
+  return path.normalize("NFC").replace(/\.md$/i, "").trim();
+}
+function titleOf(path) {
+  return normalizePath(path).split("/").at(-1) || path;
+}
+function wikiLinks(source) {
+  return [...source.replace(/```[\s\S]*?```/g, "").matchAll(/\[\[([^\]\n]{1,240})\]\]/g)].map((m) => m[1].split("|")[0].split("#")[0].trim()).filter(Boolean);
+}
+function tagsOf(source) {
+  return [...new Set([...source.replace(/```[\s\S]*?```/g, "").matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu)].map((m) => m[1]))];
+}
+var lookups = new WeakMap;
+function lookup(notes) {
+  let cached = lookups.get(notes);
+  if (cached)
+    return cached;
+  cached = { exact: new Map, base: new Map, paths: new Map, byId: new Map };
+  const add = (map, key, note) => map.set(key, map.has(key) ? null : note);
+  for (const note of notes) {
+    const path = note.path;
+    cached.byId.set(note.id, note);
+    if (!cached.paths.has(path))
+      cached.paths.set(path, note);
+    if (note.deletedAt)
+      continue;
+    add(cached.exact, normalizePath(path).toLocaleLowerCase(), note);
+    add(cached.base, titleOf(path).toLocaleLowerCase(), note);
+  }
+  lookups.set(notes, cached);
+  return cached;
+}
+function noteById(notes, id) {
+  return lookup(notes).byId.get(id);
+}
+function resolveLink(target, from, notes) {
+  let decoded = target.split("|")[0].split("#")[0];
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {}
+  const key = normalizePath(decoded).toLocaleLowerCase();
+  const cached = lookup(notes);
+  if (!key)
+    return cached.paths.get(from) || null;
+  const exact = cached.exact.get(key);
+  if (exact)
+    return exact;
+  const folder = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
+  return cached.exact.get(folder.toLocaleLowerCase() + key) || cached.base.get(key) || null;
+}
+var connections = new WeakMap;
+function savedConnections(notes) {
+  let cached = connections.get(notes);
+  if (cached)
+    return cached;
+  cached = { edges: [], incoming: new Map };
+  lookup(notes);
+  for (const note of notes) {
+    if (note.deletedAt)
+      continue;
+    const targets = new Set, from = note.path;
+    for (const link of new Set(wikiLinks(note.content))) {
+      const to = resolveLink(link, from, notes);
+      if (!to || to.id === note.id || targets.has(to.id))
+        continue;
+      targets.add(to.id);
+      cached.edges.push({ source: note.id, target: to.id });
+      const incoming = cached.incoming.get(to.id) || [];
+      incoming.push(note);
+      cached.incoming.set(to.id, incoming);
+    }
+  }
+  connections.set(notes, cached);
+  return cached;
+}
+function edgesOf(notes) {
+  return savedConnections(notes).edges;
+}
+function backlinksOf(notes, id) {
+  return savedConnections(notes).incoming.get(id) || [];
+}
+var crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let k = 0;k < 8; k++)
+    n = n & 1 ? 3988292384 ^ n >>> 1 : n >>> 1;
+  return n >>> 0;
+});
+function crc32(bytes) {
+  let crc = 4294967295;
+  for (const byte of bytes)
+    crc = crcTable[(crc ^ byte) & 255] ^ crc >>> 8;
+  return (crc ^ 4294967295) >>> 0;
+}
+function zipMarkdown(notes) {
+  const local = [], central = [];
+  const encoder = new TextEncoder;
+  let offset = 0, size = 0;
+  for (const note of notes) {
+    const name = encoder.encode(note.path), data = encoder.encode(note.content), crc = crc32(data);
+    const header = new Uint8Array(30 + name.length), h = new DataView(header.buffer);
+    h.setUint32(0, 67324752, true);
+    h.setUint16(4, 20, true);
+    h.setUint16(6, 2048, true);
+    h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true);
+    h.setUint32(22, data.length, true);
+    h.setUint16(26, name.length, true);
+    header.set(name, 30);
+    const record = new Uint8Array(46 + name.length), c = new DataView(record.buffer);
+    c.setUint32(0, 33639248, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint16(8, 2048, true);
+    c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true);
+    c.setUint32(24, data.length, true);
+    c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    record.set(name, 46);
+    local.push(header, data);
+    central.push(record);
+    offset += header.length + data.length;
+    size += record.length;
+  }
+  const end = new Uint8Array(22), e = new DataView(end.buffer);
+  e.setUint32(0, 101010256, true);
+  e.setUint16(8, notes.length, true);
+  e.setUint16(10, notes.length, true);
+  e.setUint32(12, size, true);
+  e.setUint32(16, offset, true);
+  return new Blob([...local, ...central, end], { type: "application/zip" });
+}
+
+// server/ui.ts
+var french = (new URLSearchParams(location.search).get("lang") || navigator.language || "fr").startsWith("fr");
+var tx = (fr, en) => french ? fr : en;
+document.documentElement.lang = french ? "fr" : "en";
+function el(tag, cls = "", text = "") {
+  const node = document.createElement(tag);
+  if (cls)
+    node.className = cls;
+  if (text)
+    node.textContent = text;
+  return node;
+}
+function btn(text, action, cls = "") {
+  const b = el("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", async () => {
+    try {
+      await action();
+    } catch (e) {
+      if (!superseded(e))
+        notice(errorText(e), true);
+    }
+  });
+  return b;
+}
+function field(label, input) {
+  const l = el("label", "field");
+  l.append(el("span", "label", label), input);
+  return l;
+}
+function input(value = "", placeholder = "") {
+  const i = el("input");
+  i.value = value;
+  i.placeholder = placeholder;
+  return i;
+}
+function select(items, value) {
+  const s = el("select");
+  for (const item of items) {
+    const o = el("option", "", item.label);
+    o.value = item.value;
+    s.append(o);
+  }
+  if (value)
+    s.value = value;
+  return s;
+}
+var messages = {
+  conflict: ["Cette note a changé ailleurs. Ton brouillon est conservé. Compare l’historique ou télécharge-le avant de recharger.", "This note changed elsewhere. Your draft is preserved. Compare history or download it before reloading."],
+  unauthorized: ["Session expirée ou code invalide. Reconnecte-toi; ton brouillon reste dans cette page.", "Session expired or invalid code. Sign in again; your draft stays on this page."],
+  forbidden: ["Tu n’as plus les droits pour cette action.", "You no longer have permission for this action."],
+  quota_exceeded: ["Limite du coffre atteinte. Exporte son contenu avant de le réorganiser.", "Vault capacity reached. Export its content before reorganizing."],
+  rate_limited: ["Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later."],
+  invalid_path: ["Chemin invalide. Utilise dossier/nom.md, sans .. ni caractère de contrôle.", "Invalid path. Use folder/name.md without .. or control characters."],
+  not_found: ["Élément introuvable ou accès révoqué.", "Item not found or access revoked."]
+};
+function errorText(e) {
+  const code = e instanceof Error ? e.message : String(e);
+  return Object.hasOwn(messages, code) ? tx(...messages[code]) : tx("Action impossible : ", "Action failed: ") + code.slice(0, 180);
+}
+var superseded = (e) => e instanceof Error && e.message === "superseded";
+var noticeTimer;
+function notice(message, danger = false) {
+  const box = document.getElementById("notice");
+  clearTimeout(noticeTimer);
+  box.textContent = message;
+  box.className = danger ? "notice danger" : "notice";
+  box.hidden = false;
+  box.setAttribute("role", danger ? "alert" : "status");
+  noticeTimer = setTimeout(() => {
+    box.hidden = true;
+  }, danger ? 18000 : 6500);
+}
+var dismissers = new WeakMap;
+function setDialogBusy(body, busy) {
+  const d = body.closest("dialog");
+  if (!d)
+    return;
+  d.dataset.busy = String(busy);
+  d.setAttribute("aria-busy", String(busy));
+  const close = d.querySelector(".modal-top button");
+  if (close)
+    close.disabled = busy;
+}
+function dismissDialogs() {
+  for (const d of document.querySelectorAll("dialog.modal"))
+    dismissers.get(d)?.();
+}
+function dialog(title, build) {
+  const previous = document.activeElement;
+  const d = el("dialog", "modal"), body = el("div", "modal-body"), heading = el("h2", "", title);
+  heading.id = "dialog-" + crypto.randomUUID();
+  d.setAttribute("aria-labelledby", heading.id);
+  let closed = false;
+  const dismiss = () => {
+    if (closed)
+      return;
+    closed = true;
+    d.close();
+    d.remove();
+    if (previous?.isConnected)
+      previous.focus();
+  };
+  dismissers.set(d, dismiss);
+  const close = () => {
+    if (d.dataset.busy !== "true")
+      dismiss();
+  };
+  const top = el("div", "modal-top");
+  top.append(heading, btn("×", close, "icon-button"));
+  top.lastElementChild.setAttribute("aria-label", tx("Fermer", "Close"));
+  d.append(top, body);
+  document.body.append(d);
+  build(body, close);
+  d.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  d.showModal();
+}
+function confirmAction(title, text, action, danger = false) {
+  dialog(title, (body, close) => {
+    body.append(el("p", "muted", text));
+    const actions = el("div", "actions");
+    const ok = btn(tx("Confirmer", "Confirm"), async () => {
+      if (ok.disabled || !body.isConnected)
+        return;
+      ok.disabled = cancel.disabled = true;
+      setDialogBusy(body, true);
+      try {
+        await action();
+        setDialogBusy(body, false);
+        close();
+      } finally {
+        setDialogBusy(body, false);
+        ok.disabled = cancel.disabled = false;
+      }
+    }, danger ? "danger-button" : "primary");
+    const cancel = btn(tx("Annuler", "Cancel"), close);
+    actions.append(cancel, ok);
+    body.append(actions);
+  });
+}
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob), a = el("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function secretBox(body, code, label) {
+  body.append(el("p", "", label));
+  const c = input(code);
+  c.readOnly = true;
+  c.className = "secret";
+  c.setAttribute("aria-label", label);
+  c.autocomplete = "off";
+  c.spellcheck = false;
+  body.append(c, btn(tx("Copier le code", "Copy code"), async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      notice(tx("Code copié.", "Code copied."));
+    } catch {
+      c.focus();
+      c.select();
+      notice(tx("Sélectionné : utilise Ctrl+C.", "Selected: use Ctrl+C."));
+    }
+  }), btn(tx("Télécharger le code", "Download code"), () => download(new Blob([code + `
+`], { type: "text/plain" }), "linked-notes-access.txt")));
+}
+
+// server/markdown.ts
+function renderMarkdown(source, options) {
+  const out = el("article", "markdown"), clipped = source.length > 120000;
+  const lines = source.slice(0, 120000).split(`
+`).slice(0, 4000);
+  function inline(text, host) {
+    const tokens = /`([^`\n]+)`|\[\[([^\]\n]{1,240})\]\]|!\[([^\]\n]*)\]\(([^)\n]*)\)|\[([^\]\n]+)\]\(([^)\n]{1,1000})\)|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|\*([^*\n]+)\*/g;
+    let cursor = 0;
+    for (const match of text.matchAll(tokens)) {
+      host.append(document.createTextNode(text.slice(cursor, match.index)));
+      cursor = match.index + match[0].length;
+      if (match[1])
+        host.append(el("code", "", match[1]));
+      else if (match[2]) {
+        const target = match[2].split("|")[0], label = match[2].split("|")[1] || target;
+        const link = el("button", options.exists(target) ? "wiki" : "wiki missing", label);
+        link.type = "button";
+        if (!options.exists(target))
+          link.title = tx("Lien absent ou ambigu", "Missing or ambiguous link");
+        link.onclick = () => options.follow(target);
+        host.append(link);
+      } else if (match[3] !== undefined) {
+        host.append(el("span", "image-placeholder", "▧ " + (match[3] || tx("Image externe non chargée", "External image not loaded"))));
+      } else if (match[5]) {
+        const url = match[6];
+        if (/^https?:\/\//i.test(url)) {
+          try {
+            const parsed = new URL(url);
+            if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+              const a = el("a", "", match[5]);
+              a.href = parsed.href;
+              a.target = "_blank";
+              a.rel = "noopener noreferrer";
+              host.append(a);
+            }
+          } catch {
+            host.append(document.createTextNode(match[5]));
+          }
+        } else if (/\.md(?:#.*)?$/i.test(url) && !url.includes(":")) {
+          const b = el("button", "wiki", match[5]);
+          b.type = "button";
+          b.onclick = () => options.follow(url);
+          host.append(b);
+        } else
+          host.append(document.createTextNode(match[5]));
+      } else if (match[7])
+        host.append(el("strong", "", match[7]));
+      else if (match[8])
+        host.append(el("s", "", match[8]));
+      else if (match[9])
+        host.append(el("em", "", match[9]));
+    }
+    host.append(document.createTextNode(text.slice(cursor)));
+  }
+  let paragraph = null, list = null;
+  for (let i = 0;i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      const pre = el("pre"), code = el("code"), contents = [];
+      for (i++;i < lines.length && !lines[i].startsWith("```"); i++)
+        contents.push(lines[i]);
+      code.textContent = contents.join(`
+`);
+      pre.append(code);
+      out.append(pre);
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    if (!line.trim()) {
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      const h = document.createElement("h" + heading[1].length);
+      inline(heading[2], h);
+      out.append(h);
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+      out.append(el("hr"));
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    if (/^>\s?/.test(line)) {
+      const q = el("blockquote");
+      inline(line.replace(/^>\s?/, ""), q);
+      out.append(q);
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    const item = line.match(/^\s*(?:([-+*])|\d+\.)\s+(.*)$/);
+    if (item) {
+      const kind = item[1] ? "UL" : "OL";
+      if (!list || list.tagName !== kind) {
+        list = el(kind === "UL" ? "ul" : "ol");
+        out.append(list);
+      }
+      const li = el("li"), task = item[2].match(/^\[([ xX])\]\s+(.*)$/);
+      if (task) {
+        const checkbox = el("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = task[1] !== " ";
+        checkbox.disabled = true;
+        checkbox.setAttribute("aria-label", task[2]);
+        li.append(checkbox);
+        inline(task[2], li);
+      } else
+        inline(item[2], li);
+      list.append(li);
+      paragraph = null;
+      continue;
+    }
+    if (line.includes("|") && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+      const wrap = el("div", "table-scroll"), table = el("table"), head = el("thead"), hr = el("tr");
+      const cells = (s) => s.replace(/^\s*\||\|\s*$/g, "").split("|").slice(0, 32);
+      for (const cell of cells(line)) {
+        const th = el("th");
+        inline(cell.trim(), th);
+        hr.append(th);
+      }
+      head.append(hr);
+      table.append(head);
+      const body = el("tbody");
+      i += 2;
+      for (;i < lines.length && lines[i].includes("|") && lines[i].trim(); i++) {
+        const row = el("tr");
+        for (const cell of cells(lines[i])) {
+          const td = el("td");
+          inline(cell.trim(), td);
+          row.append(td);
+        }
+        body.append(row);
+      }
+      i--;
+      table.append(body);
+      wrap.append(table);
+      out.append(wrap);
+      paragraph = null;
+      list = null;
+      continue;
+    }
+    list = null;
+    if (!paragraph) {
+      paragraph = el("p");
+      out.append(paragraph);
+    } else
+      paragraph.append(el("br"));
+    inline(line, paragraph);
+  }
+  if (!source.trim())
+    out.append(el("p", "muted", tx("Cette note est vide.", "This note is empty.")));
+  if (clipped || source.split(`
+`).length > 4000)
+    out.append(el("p", "muted", tx("Aperçu tronqué pour rester fluide. La source complète est conservée.", "Preview clipped for performance. The complete source is preserved.")));
+  return out;
+}
+
+// server/editor.ts
+class Editor {
+  host;
+  options;
+  note = null;
+  dirty = false;
+  busy = false;
+  role = "reader";
+  path = input();
+  source = el("textarea", "source");
+  preview = el("div", "preview");
+  status = el("span", "save-status");
+  count = el("span", "muted");
+  saveButton = btn(tx("Enregistrer", "Save"), () => this.save(), "primary");
+  mode = "split";
+  inspector = el("aside", "inspector");
+  panes = el("div", "editor-panes");
+  previewTimer;
+  generation = 0;
+  edits = 0;
+  operation = null;
+  leaving = false;
+  mutable = [];
+  constructor(host, options) {
+    this.host = host;
+    this.options = options;
+    this.source.spellcheck = false;
+    this.source.setAttribute("aria-label", tx("Source Markdown", "Markdown source"));
+    this.source.addEventListener("input", () => this.mark());
+    this.path.addEventListener("input", () => this.mark());
+    this.source.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        this.save().catch(() => {});
+      }
+      if (e.key === "Tab" && !e.shiftKey && !this.source.readOnly) {
+        e.preventDefault();
+        this.insert("  ", "");
+      }
+    });
+    this.source.setAttribute("aria-description", tx("Tab insère des espaces. Maj+Tab permet de quitter l’éditeur.", "Tab inserts spaces. Shift+Tab leaves the editor."));
+    this.empty();
+  }
+  capture() {
+    const generation = this.generation, edits = this.edits;
+    return () => generation === this.generation && edits === this.edits;
+  }
+  cancelPending() {
+    this.generation++;
+    this.operation = null;
+    this.busy = false;
+    clearTimeout(this.previewTimer);
+    this.updateStatus();
+  }
+  begin() {
+    if (this.busy)
+      return null;
+    const operation = Symbol(), owns = this.capture();
+    this.operation = operation;
+    this.busy = true;
+    this.updateStatus();
+    return { valid: () => this.operation === operation && owns(), release: () => {
+      if (this.operation !== operation)
+        return;
+      this.operation = null;
+      this.busy = false;
+      this.updateStatus();
+    } };
+  }
+  empty() {
+    this.cancelPending();
+    this.note = null;
+    this.dirty = false;
+    this.role = "reader";
+    this.path.value = this.source.value = "";
+    this.preview.replaceChildren();
+    this.inspector.replaceChildren();
+    this.mutable = [];
+    this.host.replaceChildren();
+    this.updateStatus();
+    const welcome = el("div", "welcome");
+    welcome.append(el("div", "welcome-symbol", "✦"), el("p", "eyebrow", "LINKED NOTES"), el("h1", "", tx("Une idée en amène une autre.", "One idea leads to another.")), el("p", "muted", tx("Choisis une note à gauche, ou crée la première page de ton coffre.", "Choose a note on the left, or create the first page in your vault.")));
+    const tips = el("div", "welcome-tips");
+    for (const [title, text] of [[tx("Écris librement", "Write freely"), tx("Markdown, dossiers et recherche plein texte.", "Markdown, folders and full-text search.")], [tx("Relie tes idées", "Connect ideas"), tx("[[Liens internes]], tags et liens entrants.", "[[Internal links]], tags and backlinks.")], [tx("Partage à ton rythme", "Share on your terms"), tx("Un coffre, des invitations, des droits précis.", "A vault, invitations, precise permissions.")]]) {
+      const tip = el("div");
+      tip.append(el("h2", "", title), el("p", "muted", text));
+      tips.append(tip);
+    }
+    welcome.append(tips);
+    this.host.append(welcome);
+  }
+  show(note, role) {
+    this.cancelPending();
+    this.note = note;
+    this.role = role;
+    this.dirty = false;
+    this.path.value = note.path;
+    this.source.value = note.content;
+    this.draw();
+  }
+  setRole(role) {
+    if (this.role !== role) {
+      this.role = role;
+      if (this.note)
+        this.draw();
+    }
+  }
+  writable() {
+    return this.role === "owner" || this.role === "editor";
+  }
+  draw() {
+    const note = this.note;
+    this.mutable = [];
+    const generation = this.generation, owns = () => generation === this.generation;
+    const readonly = !this.writable() || !!note.deletedAt;
+    this.path.readOnly = readonly;
+    this.source.readOnly = readonly;
+    this.saveButton.hidden = readonly;
+    const top = el("header", "note-top"), heading = el("div", "note-heading");
+    heading.append(field(tx("Chemin de la note", "Note path"), this.path));
+    const controls = el("div", "note-controls");
+    controls.append(btn(tx("Historique", "History"), () => this.history()), btn(tx("Brouillon ↓", "Draft ↓"), () => this.downloadDraft()), this.saveButton);
+    top.append(heading, controls);
+    const tools = el("div", "format-bar");
+    const modes = el("div", "segmented");
+    modes.setAttribute("aria-label", tx("Affichage", "View"));
+    const modeButtons = [["write", tx("Écrire", "Write")], ["split", tx("Côte à côte", "Split")], ["read", tx("Lire", "Read")]];
+    for (const [value, label] of modeButtons) {
+      const b = btn(label, () => {
+        this.mode = value;
+        this.applyMode();
+        for (const x of modes.children)
+          x.setAttribute("aria-pressed", String(x === b));
+      });
+      b.setAttribute("aria-pressed", String(value === this.mode));
+      modes.append(b);
+    }
+    tools.append(modes);
+    if (!readonly) {
+      const formats = el("div", "format-actions");
+      for (const [label, before, after] of [["B", "**", "**"], ["I", "*", "*"], ["H2", `
+## `, ""], ["[[ ]]", "[[", "]]"], ["☑", `
+- [ ] `, ""]]) {
+        const b = btn(label, () => {
+          if (owns())
+            this.insert(before, after);
+        });
+        b.setAttribute("aria-label", { B: tx("Gras", "Bold"), I: tx("Italique", "Italic"), H2: tx("Titre niveau 2", "Heading level 2"), "[[ ]]": tx("Lien interne", "Internal link"), "☑": tx("Case à cocher", "Task checkbox") }[label]);
+        formats.append(b);
+        this.mutable.push(b);
+      }
+      tools.append(formats);
+    }
+    if (this.writable()) {
+      const mutation = note.deletedAt ? btn(tx("Restaurer la note", "Restore note"), async () => {
+        if (owns())
+          await this.mutate("restore");
+      }, "primary") : btn(tx("Corbeille", "Trash"), async () => {
+        if (!owns() || !await this.canLeave() || !owns())
+          return;
+        confirmAction(tx("Mettre à la corbeille ?", "Move to trash?"), tx("Le texte enregistré et son historique restent restaurables.", "Saved text and history remain restorable."), async () => {
+          if (owns())
+            await this.mutate("trash");
+        }, true);
+      }, "text-button danger-text");
+      tools.append(mutation);
+      this.mutable.push(mutation);
+    }
+    this.panes = el("div", "editor-panes");
+    this.inspector = el("aside", "inspector");
+    this.panes.append(this.source, this.preview);
+    const work = el("div", "note-work");
+    work.append(this.panes, this.inspector);
+    const footer = el("footer", "editor-footer");
+    footer.append(this.status, this.count);
+    this.host.replaceChildren(top, tools, work, footer);
+    this.applyMode();
+    this.renderPreview();
+    this.updateStatus();
+  }
+  base() {
+    return `vaults/${this.note.vaultId}/notes/${this.note.id}`;
+  }
+  applyMode() {
+    this.panes.dataset.mode = this.mode;
+  }
+  insert(before, after) {
+    if (this.source.readOnly || this.busy)
+      return;
+    const start = this.source.selectionStart, end = this.source.selectionEnd, text = this.source.value.slice(start, end);
+    this.source.setRangeText(before + text + after, start, end, "select");
+    this.source.focus();
+    this.mark();
+  }
+  mark() {
+    if (!this.note)
+      return;
+    this.edits++;
+    this.dirty = this.path.value !== this.note.path || this.source.value !== this.note.content;
+    this.updateStatus();
+    clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(() => this.renderPreview(), 220);
+  }
+  updateStatus() {
+    this.status.textContent = this.busy ? tx("Opération en cours…", "Working…") : this.dirty ? tx("● Modifications non enregistrées", "● Unsaved changes") : tx("✓ Enregistré", "✓ Saved");
+    this.status.setAttribute("aria-live", "polite");
+    this.host.setAttribute("aria-busy", String(this.busy));
+    this.status.classList.toggle("unsaved", this.dirty);
+    this.count.textContent = `${this.source.value.trim().split(/\s+/u).filter(Boolean).length} ${tx("mots", "words")} · ${this.source.value.length} ${tx("caractères", "characters")}`;
+    this.source.disabled = this.path.disabled = this.busy;
+    this.saveButton.disabled = this.busy || !this.dirty || !this.writable() || !!this.note?.deletedAt;
+    for (const b of this.mutable)
+      b.disabled = this.busy || !this.writable();
+  }
+  renderPreview() {
+    if (!this.note)
+      return;
+    const notes = this.options.index(), from = this.path.value;
+    this.preview.replaceChildren(renderMarkdown(this.source.value, {
+      follow: (target) => this.options.follow(target, from),
+      exists: (target) => !!resolveLink(target, from, notes)
+    }));
+    this.inspector.replaceChildren(el("h3", "", tx("Connexions", "Connections")));
+    this.inspector.append(el("p", "section-label", tx("TAGS", "TAGS")));
+    const tags = el("div", "tags");
+    for (const tag of tagsOf(this.source.value))
+      tags.append(el("span", "tag", "#" + tag));
+    if (!tags.childElementCount)
+      tags.append(el("span", "muted", tx("Aucun tag", "No tags")));
+    this.inspector.append(tags);
+    this.inspector.append(el("p", "section-label", tx("LIENS SORTANTS", "OUTGOING LINKS")));
+    const outgoing = [...new Set(wikiLinks(this.source.value))];
+    for (const target of outgoing.slice(0, 60))
+      this.inspector.append(btn((resolveLink(target, from, notes) ? "↗ " : "? ") + target, () => this.options.follow(target, from), "connection"));
+    if (!outgoing.length)
+      this.inspector.append(el("p", "muted", tx("Ajoute [[une autre note]].", "Add [[another note]].")));
+    this.inspector.append(el("p", "section-label", tx("LIENS ENTRANTS", "BACKLINKS")));
+    const backlinks = backlinksOf(notes, this.note.id);
+    for (const note of backlinks.slice(0, 60))
+      this.inspector.append(btn("↙ " + titleOf(note.path), () => this.options.follow(note.path, from), "connection"));
+    if (!backlinks.length)
+      this.inspector.append(el("p", "muted", tx("Aucun pour le moment.", "None yet.")));
+  }
+  async save() {
+    if (this.busy)
+      return false;
+    if (!this.note || !this.dirty)
+      return true;
+    return this.mutate("save");
+  }
+  async mutate(kind) {
+    if (!this.note || !this.writable() || kind === "save" && this.note.deletedAt)
+      return false;
+    const base = this.base(), snapshot = kind === "save" ? { path: this.path.value.trim(), content: this.source.value, revision: this.note.revision } : { revision: this.note.revision };
+    const op = this.begin();
+    if (!op)
+      return false;
+    try {
+      const { note } = await this.options.api(base + (kind === "restore" ? "/restore" : ""), snapshot, kind === "save" ? "PUT" : kind === "trash" ? "DELETE" : "POST");
+      if (!op.valid())
+        return false;
+      try {
+        await this.options.changed(note);
+      } catch (e) {
+        if (op.valid() && !superseded(e))
+          notice(tx("Texte enregistré; actualisation impossible. ", "Saved; list refresh failed. ") + errorText(e), true);
+      }
+      if (!op.valid())
+        return false;
+      this.show(note, this.role);
+      return true;
+    } catch (e) {
+      if (op.valid() && !superseded(e))
+        notice(errorText(e), true);
+      return false;
+    } finally {
+      op.release();
+    }
+  }
+  downloadDraft() {
+    if (!this.note)
+      return;
+    download(new Blob([this.source.value], { type: "text/markdown;charset=utf-8" }), this.path.value.split("/").at(-1) || "draft.md");
+  }
+  async canLeave() {
+    if (this.busy || this.leaving)
+      return false;
+    if (!this.dirty)
+      return true;
+    const owns = this.capture(), selected = this.note;
+    this.leaving = true;
+    try {
+      return await new Promise((resolve) => dialog(tx("Un brouillon est ouvert", "You have an unsaved draft"), (body, close) => {
+        const d = body.closest("dialog");
+        let settled = false;
+        d.addEventListener("close", () => {
+          if (!settled)
+            resolve(false);
+        }, { once: true });
+        body.append(el("p", "", tx("Enregistre-le avant de changer de note, ou abandonne explicitement tes modifications.", "Save before leaving, or explicitly discard your changes.")));
+        const actions = el("div", "actions");
+        const discard = btn(tx("Abandonner", "Discard"), () => {
+          if (!owns() || this.busy)
+            return;
+          settled = true;
+          close();
+          resolve(true);
+        });
+        const save = btn(tx("Enregistrer et continuer", "Save and continue"), async () => {
+          if (this.busy)
+            return;
+          discard.disabled = save.disabled = true;
+          setDialogBusy(body, true);
+          try {
+            if (await this.save() && this.note?.id === selected?.id && this.note?.vaultId === selected?.vaultId && !this.dirty) {
+              settled = true;
+              setDialogBusy(body, false);
+              close();
+              resolve(true);
+            }
+          } finally {
+            discard.disabled = save.disabled = false;
+            setDialogBusy(body, false);
+          }
+        }, "primary");
+        actions.append(btn(tx("Rester", "Stay"), close), discard, save);
+        body.append(actions);
+      }));
+    } finally {
+      this.leaving = false;
+    }
+  }
+  async history() {
+    if (!this.note)
+      return;
+    const base = this.base(), owns = this.capture();
+    const data = await this.options.api(base + "/history");
+    if (!owns())
+      return;
+    dialog(tx("Historique de la note", "Note history"), (body, close) => {
+      body.append(el("p", "muted", tx("Jusqu’à 30 versions. Restaurer ouvre un brouillon : enregistre pour confirmer.", "Up to 30 revisions. Restore opens a draft: save to confirm.")));
+      const list = el("div", "history-list"), detail = el("div");
+      let epoch = 0;
+      for (const revision of data.revisions)
+        list.append(btn(`v${revision.revision} · ${new Date(revision.createdAt).toLocaleString()} · ${revision.actor}`, async () => {
+          const request = ++epoch;
+          if (!owns() || !body.isConnected)
+            return;
+          const old = (await this.options.api(base + "/history/" + revision.id)).revision;
+          if (request !== epoch || !owns() || !body.isConnected)
+            return;
+          const text = el("textarea", "revision-source");
+          text.readOnly = true;
+          text.value = old.content;
+          text.setAttribute("aria-label", tx("Ancienne version", "Previous revision"));
+          detail.replaceChildren(el("h3", "", old.path), text);
+          if (this.writable() && !this.note?.deletedAt)
+            detail.append(btn(tx("Utiliser cette version comme brouillon", "Use this revision as draft"), async () => {
+              if (!owns() || !await this.canLeave() || !owns() || !this.writable() || this.busy || !body.isConnected)
+                return;
+              this.path.value = old.path;
+              this.source.value = old.content;
+              this.mark();
+              close();
+            }, "primary"));
+        }, "history-row"));
+      if (!data.revisions.length)
+        list.append(el("p", "muted", tx("Pas de version précédente.", "No previous revisions.")));
+      body.append(list, detail);
+    });
+  }
+}
+
+// server/admin.ts
+function administer(api, changed) {
+  dialog(tx("Coffres et accès", "Vaults and access"), (body) => {
+    const intro = el("p", "muted", tx("Tu es propriétaire de cette installation. Les clients voient uniquement les coffres qui leur sont attribués.", "You own this installation. Clients only see vaults explicitly assigned to them."));
+    const tabs = el("div", "segmented"), content = el("div", "admin-content");
+    let active = "vaults", epoch = 0, invitePage = 0;
+    body.append(intro, tabs, content);
+    const tabButtons = {};
+    for (const [id, label] of [["vaults", tx("Coffres", "Vaults")], ["people", tx("Membres", "Members")], ["invites", tx("Invitations", "Invitations")]]) {
+      tabButtons[id] = btn(label, () => {
+        active = id;
+        invitePage = 0;
+        return render();
+      });
+      tabs.append(tabButtons[id]);
+    }
+    async function render() {
+      const request = ++epoch;
+      for (const [key, b] of Object.entries(tabButtons))
+        b.setAttribute("aria-pressed", String(key === active));
+      content.replaceChildren(el("p", "muted", tx("Chargement…", "Loading…")));
+      const state = await api("admin/state");
+      if (request !== epoch || !body.isConnected)
+        return;
+      content.replaceChildren();
+      const vaultName = (id) => state.vaults.find((v) => v.id === id)?.name || "—";
+      const userName = (id) => state.users.find((u) => u.id === id)?.label || "—";
+      if (active === "vaults") {
+        const form = el("form", "inline-form"), name = input("", tx("Ex. Équipe, Personnel…", "e.g. Team, Personal…"));
+        name.required = true;
+        name.maxLength = 120;
+        const add = el("button", "primary", tx("Créer un coffre", "Create vault"));
+        add.type = "submit";
+        form.append(field(tx("Nom du coffre", "Vault name"), name), add);
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          add.disabled = true;
+          try {
+            await api("admin/vaults", { name: name.value.trim() }, "POST");
+            await changed();
+            await render();
+          } catch (e) {
+            notice(errorText(e), true);
+          } finally {
+            add.disabled = false;
+          }
+        };
+        content.append(form);
+        for (const vault of state.vaults) {
+          const row = el("div", "admin-row"), text = el("div");
+          text.append(el("strong", "", vault.name), el("p", "muted", `${vault.noteCount} ${tx("notes", "notes")}`));
+          row.append(text, btn(tx("Renommer", "Rename"), () => dialog(tx("Renommer le coffre", "Rename vault"), (b, close) => {
+            const n = input(vault.name);
+            n.maxLength = 120;
+            b.append(field(tx("Nom", "Name"), n), btn(tx("Enregistrer", "Save"), async () => {
+              await api("admin/vaults/" + vault.id, { name: n.value.trim() }, "PATCH");
+              await changed();
+              close();
+              await render();
+            }, "primary"));
+          })));
+          content.append(row);
+        }
+        if (!state.vaults.length)
+          content.append(el("p", "empty", tx("Commence par créer ton premier coffre. Aucune note de démonstration n’est ajoutée.", "Create your first vault. No demonstration notes are added.")));
+      } else if (active === "people") {
+        if (!state.users.length)
+          content.append(el("p", "empty", tx("Invite un premier membre depuis l’onglet Invitations.", "Invite your first member from the Invitations tab.")));
+        for (const user of state.users) {
+          const card = el("section", "member-card"), head = el("div", "admin-row"), identity = el("div");
+          identity.append(el("strong", "", user.label), el("span", user.disabled ? "pill danger-text" : "pill", user.disabled ? tx("Révoqué", "Revoked") : tx("Actif / invité", "Active / invited")));
+          head.append(identity, btn(user.disabled ? tx("Réactiver", "Re-enable") : tx("Révoquer", "Revoke"), () => confirmAction(user.disabled ? tx("Réactiver ce membre ?", "Re-enable this member?") : tx("Révoquer tous ses accès ?", "Revoke all their access?"), user.disabled ? tx("Il faudra lui créer une nouvelle invitation de récupération.", "A new recovery invitation will be required.") : tx("Sessions, codes et invitations en attente seront invalidés immédiatement.", "Sessions, codes and pending invitations will be invalidated immediately."), async () => {
+            await api("admin/users/" + user.id, { disabled: !user.disabled }, "PATCH");
+            await changed();
+            await render();
+          }, !user.disabled), user.disabled ? "" : "danger-text"));
+          card.append(head);
+          const memberships = state.memberships.filter((m) => m.userId === user.id);
+          for (const membership of memberships) {
+            const row = el("div", "membership-row"), role = select([{ value: "reader", label: tx("Lecture seule", "Read only") }, { value: "editor", label: tx("Édition", "Edit") }], membership.role);
+            role.setAttribute("aria-label", tx("Droit dans ", "Permission in ") + vaultName(membership.vaultId));
+            row.append(el("span", "", vaultName(membership.vaultId)), role, btn(tx("Appliquer", "Apply"), async () => {
+              await api("admin/memberships", { userId: user.id, vaultId: membership.vaultId, role: role.value }, "PUT");
+              notice(tx("Droits mis à jour.", "Permissions updated."));
+              await changed();
+              await render();
+            }), btn(tx("Retirer", "Remove"), () => confirmAction(tx("Retirer de ce coffre ?", "Remove from this vault?"), vaultName(membership.vaultId), async () => {
+              await api("admin/memberships", { userId: user.id, vaultId: membership.vaultId }, "DELETE");
+              await changed();
+              await render();
+            }, true), "danger-text"));
+            card.append(row);
+          }
+          const missing = state.vaults.filter((v) => !memberships.some((m) => m.vaultId === v.id));
+          if (missing.length && !user.disabled) {
+            const row = el("div", "membership-row"), vault = select(missing.map((v) => ({ value: v.id, label: v.name }))), role = select([{ value: "reader", label: tx("Lecture seule", "Read only") }, { value: "editor", label: tx("Édition", "Edit") }]);
+            row.append(field(tx("Ajouter un coffre", "Add vault"), vault), field(tx("Droit", "Permission"), role), btn(tx("Ajouter", "Add"), async () => {
+              await api("admin/memberships", { userId: user.id, vaultId: vault.value, role: role.value }, "PUT");
+              await changed();
+              await render();
+            }));
+            card.append(row);
+          }
+          content.append(card);
+        }
+      } else {
+        content.append(el("p", "muted", tx("Invitation à usage unique, valide 24 h. Après la première connexion, le membre reçoit son code personnel. Ne partage jamais les codes dans un lien.", "Single-use invitation, valid for 24 hours. After first sign-in, the member receives a personal access code. Never put codes in a URL.")));
+        const sharing = el("div", "sharing-help");
+        sharing.append(el("p", "", tx("Portail client : Config → Endpoints → Linked Notes. Ouvre l’URL publique suivie de /client/. Le lien ne contient aucun code.", "Client portal: Config → Endpoints → Linked Notes. Open the public URL followed by /client/. The link contains no code.")));
+        api("admin/client-url").then((data) => {
+          if (request !== epoch || !body.isConnected)
+            return;
+          if (typeof data.url === "string" && /^https?:\/\//.test(data.url)) {
+            const link = el("a", "", data.url);
+            link.href = data.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            sharing.append(link);
+          }
+        }).catch(() => {});
+        content.append(sharing);
+        if (!state.vaults.length) {
+          content.append(el("p", "empty", tx("Crée d’abord un coffre.", "Create a vault first.")));
+          return;
+        }
+        const form = el("form", "invite-form"), label = input("", tx("Nom ou pseudonyme", "Name or nickname"));
+        label.required = true;
+        label.maxLength = 120;
+        const existing = select([{ value: "", label: tx("Nouveau membre", "New member") }, ...state.users.filter((u) => !u.disabled).map((u) => ({ value: u.id, label: tx("Récupération : ", "Recovery: ") + u.label }))]);
+        existing.onchange = () => {
+          label.value = existing.value ? userName(existing.value) : "";
+          label.readOnly = !!existing.value;
+        };
+        const vault = select(state.vaults.map((v) => ({ value: v.id, label: v.name }))), role = select([{ value: "reader", label: tx("Lecture seule", "Read only") }, { value: "editor", label: tx("Édition", "Edit") }]);
+        const submit = el("button", "primary", tx("Générer l’invitation", "Generate invitation"));
+        submit.type = "submit";
+        form.append(field(tx("Destinataire", "Recipient"), existing), field(tx("Nom du membre", "Member name"), label), field(tx("Coffre", "Vault"), vault), field(tx("Droit", "Permission"), role), submit);
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          submit.disabled = true;
+          try {
+            const invite = await api("admin/invites", { label: label.value.trim(), vaultId: vault.value, role: role.value, ...existing.value ? { userId: existing.value } : {} }, "POST");
+            dialog(tx("Invitation prête", "Invitation ready"), (box, close) => {
+              secretBox(box, invite.code, tx("Envoie ce code au destinataire par un canal privé. Expiration : ", "Send this code privately to its recipient. Expires: ") + new Date(invite.expiresAt).toLocaleString());
+              box.append(btn(tx("Terminé", "Done"), close, "primary"));
+            });
+            await changed();
+            await render();
+          } catch (e) {
+            notice(errorText(e), true);
+          } finally {
+            submit.disabled = false;
+          }
+        };
+        content.append(form);
+        const list = el("div", "invite-list"), pageSize = 60, pages = Math.max(1, Math.ceil(state.invites.length / pageSize));
+        invitePage = Math.min(invitePage, pages - 1);
+        const pager = el("nav", "actions");
+        pager.setAttribute("aria-label", tx("Pages d’invitations", "Invitation pages"));
+        const previous = btn(tx("Précédent", "Previous"), () => {
+          invitePage--;
+          return render();
+        }), next = btn(tx("Suivant", "Next"), () => {
+          invitePage++;
+          return render();
+        });
+        previous.disabled = invitePage === 0;
+        next.disabled = invitePage + 1 === pages;
+        const count = el("span", "muted", `${state.invites.length} ${tx("invitations", "invitations")} · ${invitePage + 1}/${pages}`);
+        count.setAttribute("aria-live", "polite");
+        pager.append(previous, count, next);
+        for (const invite of state.invites.slice(invitePage * pageSize, (invitePage + 1) * pageSize)) {
+          const row = el("div", "admin-row"), text = el("div");
+          text.append(el("strong", "", invite.label || userName(invite.userId)), el("p", "muted", `${vaultName(invite.vaultId)} · ${invite.role === "editor" ? tx("Édition", "Edit") : tx("Lecture", "Read")} · ${invite.usedAt ? tx("Utilisée", "Used") : invite.revoked ? tx("Révoquée", "Revoked") : new Date(invite.expiresAt).toLocaleString()}`));
+          row.append(text);
+          if (!invite.usedAt && !invite.revoked)
+            row.append(btn(tx("Annuler", "Cancel"), async () => {
+              await api("admin/invites/" + invite.id, {}, "DELETE");
+              await render();
+            }));
+          list.append(row);
+        }
+        content.append(list, pager);
+      }
+    }
+    render().catch((e) => notice(String(e), true));
+  });
+}
+
+// server/graph.ts
+function graphView(notes, open) {
+  const host = el("section", "graph-view");
+  host.append(el("h2", "", tx("Le fil de tes idées", "Follow your ideas")));
+  const allEdges = edgesOf(notes), linked = new Set(allEdges.flatMap((e) => [e.source, e.target]));
+  const ordered = [...notes].sort((a, b) => Number(linked.has(b.id)) - Number(linked.has(a.id)) || a.path.localeCompare(b.path));
+  const shown = ordered.slice(0, 180), ids = new Set(shown.map((n) => n.id)), edges = allEdges.filter((e) => ids.has(e.source) && ids.has(e.target));
+  host.append(el("p", "muted", `${notes.length} ${tx("notes", "notes")} · ${allEdges.length} ${tx("liens", "links")} · [[${tx("Nom de note", "Note name")}]]`));
+  if (notes.length > shown.length)
+    host.append(el("p", "muted", tx("Le graphe affiche 180 notes en priorité liées. La liste complète reste à gauche.", "Graph shows up to 180 notes, linked first. The complete list stays in the sidebar.")));
+  if (!notes.length) {
+    host.append(el("p", "empty", tx("Crée deux notes et relie-les avec [[Nom de note]].", "Create two notes and connect them with [[Note name]].")));
+    return host;
+  }
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 1000 650");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", tx("Graphe des liens entre les notes; liste accessible dessous", "Graph of note links; accessible list below"));
+  const positions = new Map;
+  shown.forEach((note, i) => {
+    const ring = Math.floor(Math.sqrt(i)), start = ring * ring, count = Math.min(2 * ring + 1, shown.length - start);
+    const angle = 2 * Math.PI * (i - start) / Math.max(1, count) + ring * 0.53, radius = ring === 0 ? 0 : 22 + 19 * ring;
+    positions.set(note.id, { x: 500 + Math.cos(angle) * radius * 1.4, y: 325 + Math.sin(angle) * radius });
+  });
+  for (const edge of edges) {
+    const a = positions.get(edge.source), b = positions.get(edge.target), line = document.createElementNS(ns, "line");
+    for (const [k, v] of Object.entries({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }))
+      line.setAttribute(k, String(v));
+    svg.append(line);
+  }
+  for (const note of shown) {
+    const pos = positions.get(note.id), g = document.createElementNS(ns, "g"), circle = document.createElementNS(ns, "circle");
+    g.setAttribute("class", "graph-node");
+    g.setAttribute("role", "button");
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("aria-label", note.path);
+    circle.setAttribute("cx", String(pos.x));
+    circle.setAttribute("cy", String(pos.y));
+    circle.setAttribute("r", linked.has(note.id) ? "7" : "4");
+    const label = document.createElementNS(ns, "text");
+    label.setAttribute("x", String(pos.x + 11));
+    label.setAttribute("y", String(pos.y + 4));
+    label.textContent = titleOf(note.path).slice(0, 24);
+    const title = document.createElementNS(ns, "title");
+    title.textContent = note.path;
+    g.append(circle, label, title);
+    g.onclick = () => open(note.id);
+    g.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        open(note.id);
+      }
+    };
+    svg.append(g);
+  }
+  host.append(svg);
+  const details = el("details"), summary = el("summary", "", tx("Liste des connexions", "Connection list"));
+  details.append(summary);
+  const list = el("ul");
+  for (const note of shown) {
+    const outgoing = allEdges.filter((e) => e.source === note.id).length, li = el("li");
+    li.append(btn(`${note.path} · ${outgoing} ${tx("liens sortants", "outgoing links")}`, () => open(note.id), "text-button"));
+    list.append(li);
+  }
+  details.append(list);
+  host.append(details);
+  return host;
+}
+
+// server/login.ts
+function loginView(api, success, options = {}) {
+  const wrap = el("main", "login-wrap");
+  wrap.id = "main";
+  const card = el("section", "login-card");
+  card.append(el("div", "brand-mark", "⌘"), el("p", "eyebrow", "LINKED NOTES"), el("h1", "", tx("Tes idées, bien entourées.", "Your ideas, connected.")), el("p", "muted", tx("Un espace privé pour écrire, relier et partager tes connaissances.", "A private space to write, connect and share what you know.")));
+  const form = el("form"), code = input("", tx("Code d’invitation ou code d’accès", "Invitation or access code"));
+  code.required = true;
+  code.type = "password";
+  code.autocomplete = "off";
+  code.spellcheck = false;
+  code.maxLength = 160;
+  form.append(field(tx("Ton code privé", "Your private code"), code));
+  const submit = el("button", "primary full", tx("Entrer dans mon espace", "Open my workspace"));
+  submit.type = "submit";
+  const error = el("p", "form-error");
+  error.setAttribute("role", "alert");
+  form.append(submit, error);
+  card.append(form, el("p", "fineprint", tx("Première visite ? Utilise l’invitation de ton administrateur. Aucun compte public à créer. Ton code d’accès reste un secret.", "First visit? Use your administrator’s invitation. No public registration. Keep your access code private.")));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled || !wrap.isConnected)
+      return;
+    submit.disabled = code.disabled = true;
+    setDialogBusy(wrap, true);
+    error.textContent = "";
+    try {
+      const data = await api("login", { code: code.value.trim() }, "POST");
+      code.value = "";
+      if (!wrap.isConnected) {
+        await options.release?.(data.token);
+        return;
+      }
+      const mismatch = !!options.expectedUserId && data.user.id !== options.expectedUserId;
+      if (mismatch)
+        await options.release?.(data.token);
+      else {
+        setDialogBusy(wrap, false);
+        await success(data.token, data.user, data.expiresAt);
+      }
+      if (data.accessCode)
+        dialog(tx("Garde ton code d’accès", "Keep your access code"), (body, close) => {
+          secretBox(body, data.accessCode, tx("Ton invitation est utilisée. Ce nouveau code privé sert aux prochaines connexions. Il ne sera plus affiché.", "Your invitation has been used. This new private code is for future sign-ins. It will not be shown again."));
+          body.append(btn(tx("J’ai conservé mon code", "I saved my code"), close, "primary"));
+        });
+      if (mismatch)
+        error.textContent = tx("Ce code appartient à un autre compte. Ton espace n’a pas changé. Déconnecte-toi avant de changer de compte.", "This code belongs to a different account. Your workspace has not changed. Sign out before switching accounts.");
+    } catch (e) {
+      if (superseded(e) || !wrap.isConnected)
+        return;
+      error.textContent = e instanceof Error && e.message === "rate_limited" ? tx("Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later.") : tx("Code invalide, expiré ou révoqué. Demande une nouvelle invitation à l’administrateur.", "Invalid, expired or revoked code. Ask your administrator for a new invitation.");
+      code.focus();
+    } finally {
+      submit.disabled = code.disabled = false;
+      setDialogBusy(wrap, false);
+    }
+  };
+  wrap.append(card, el("p", "login-footer", tx("Markdown ouvert. Liens vivants. Accès maîtrisés.", "Open Markdown. Living links. Controlled access.")));
+  return wrap;
+}
+
+// server/app.ts
+function startApp(root, client = /\/client\/?$/.test(location.pathname)) {
+  const prefix = client ? "../client-api/" : "api/";
+  let token = "", user = null, expiresAt = 0;
+  let authEpoch = 0, disposed = false;
+  const pending = new Set;
+  const alive = (auth) => !disposed && auth === authEpoch;
+  async function request(path, body, method = body === undefined ? "GET" : "POST", credential = token) {
+    const auth = authEpoch;
+    if (!alive(auth))
+      throw new Error("superseded");
+    const controller = new AbortController;
+    pending.add(controller);
+    const headers = {};
+    if (body !== undefined)
+      headers["content-type"] = "application/json";
+    if (credential)
+      headers["x-linked-notes-session"] = credential;
+    try {
+      const response = await fetch(prefix + path, { method, headers, ...body === undefined ? {} : { body: JSON.stringify(body) }, cache: "no-store", credentials: "omit", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) });
+      const data = await response.json().catch(() => ({ error: "invalid_response" }));
+      if (!alive(auth))
+        throw new Error("superseded");
+      if (!response.ok)
+        throw new Error(data.error || (response.status === 401 ? "unauthorized" : "request_failed"));
+      return data;
+    } catch (e) {
+      if (!alive(auth))
+        throw new Error("superseded");
+      throw e;
+    } finally {
+      pending.delete(controller);
+    }
+  }
+  const api = (path, body, method) => request(path, body, method);
+  const releaseSession = async (credential) => {
+    try {
+      await request("logout", {}, "POST", credential);
+    } catch {}
+  };
+  let vaults = [], current = null, notes = [], index = [];
+  let filter = "notes", query = "", view = "editor", epoch = 0, noteEpoch = 0;
+  let tree = el("div"), main = el("main"), editor, vaultSelect = el("select"), info = el("span");
+  let syncing = false, refreshEpoch = 0;
+  function invalidateAuth() {
+    authEpoch++;
+    epoch++;
+    noteEpoch++;
+    refreshEpoch++;
+    syncing = false;
+    for (const c of pending)
+      c.abort();
+    pending.clear();
+    editor?.cancelPending();
+  }
+  function clearWorkspace() {
+    editor?.empty();
+    tree.replaceChildren();
+    vaultSelect.replaceChildren();
+    info.textContent = "";
+    current = null;
+    vaults = [];
+    notes = [];
+    index = [];
+    query = "";
+    filter = "notes";
+    view = "editor";
+  }
+  function report(e) {
+    if (!superseded(e) && !disposed)
+      notice(errorText(e), true);
+  }
+  function hideMenu() {
+    root.querySelector(".shell")?.classList.remove("mobile-menu");
+    root.querySelector(".mobile-only")?.setAttribute("aria-expanded", "false");
+  }
+  async function navigate(work) {
+    const auth = authEpoch, ed = editor, id = current?.id;
+    if (!await ed.canLeave() || !alive(auth) || ed !== editor || id !== current?.id)
+      return;
+    const op = ed.begin();
+    if (!op)
+      return;
+    const navigation = ++noteEpoch, valid = () => alive(auth) && ed === editor && id === current?.id && navigation === noteEpoch && op.valid();
+    try {
+      await work(valid);
+    } catch (e) {
+      if (alive(auth))
+        report(e);
+    } finally {
+      op.release();
+    }
+  }
+  function launch() {
+    if (client && !token) {
+      root.replaceChildren(loginView(api, signedIn, { release: releaseSession }));
+      return;
+    }
+    const shell = el("div", "shell"), header = el("header", "topbar"), brand = el("div", "brand");
+    const menu = btn("☰", () => {
+      const open = shell.classList.toggle("mobile-menu");
+      menu.setAttribute("aria-expanded", String(open));
+    }, "icon-button mobile-only");
+    menu.setAttribute("aria-label", tx("Afficher les notes", "Show notes"));
+    menu.setAttribute("aria-expanded", "false");
+    brand.append(menu, el("span", "brand-logo", "⌘"), el("strong", "", "Linked Notes"));
+    vaultSelect = el("select", "vault-select");
+    vaultSelect.setAttribute("aria-label", tx("Coffre actif", "Current vault"));
+    vaultSelect.onchange = async () => {
+      const next = vaultSelect.value;
+      await navigate((valid) => {
+        if (valid())
+          return activateVault(next);
+      });
+      vaultSelect.value = current?.id || "";
+    };
+    const topActions = el("div", "top-actions");
+    info = el("span", "identity", client ? user?.label || "" : tx("Propriétaire", "Owner"));
+    topActions.append(info, btn("↻", () => refresh(), "icon-button"));
+    topActions.lastElementChild.setAttribute("aria-label", tx("Actualiser", "Refresh"));
+    topActions.append(client ? btn(tx("Mon accès", "My access"), account) : btn(tx("Coffres et accès", "Vaults & access"), () => administer(api, refresh), "owner-access"));
+    header.append(brand, vaultSelect, topActions);
+    const workspace = el("div", "workspace"), sidebar = el("aside", "sidebar");
+    sidebar.setAttribute("aria-label", tx("Explorateur de notes", "Note explorer"));
+    const search = input(query, tx("Rechercher dans le coffre…", "Search this vault…"));
+    search.type = "search";
+    search.id = "note-search";
+    search.setAttribute("aria-label", tx("Rechercher dans les titres et textes", "Search titles and content"));
+    let searchTimer;
+    search.oninput = () => {
+      query = search.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderTree, 120);
+    };
+    const tools = el("div", "sidebar-tools");
+    tools.append(btn(tx("＋ Nouvelle note", "＋ New note"), newNote, "primary"), btn("◎", showGraph, "icon-button"));
+    tools.lastElementChild.setAttribute("aria-label", tx("Graphe des liens", "Link graph"));
+    const tabs = el("nav", "sidebar-tabs");
+    tabs.setAttribute("aria-label", tx("Filtrer les notes", "Filter notes"));
+    for (const [id, label] of [["notes", tx("Notes", "Notes")], ["tags", tx("Tags", "Tags")], ["trash", tx("Corbeille", "Trash")]]) {
+      const b = btn(label, () => {
+        filter = id;
+        for (const x of tabs.children)
+          x.setAttribute("aria-pressed", String(x === b));
+        renderTree();
+      });
+      b.setAttribute("aria-pressed", String(filter === id));
+      tabs.append(b);
+    }
+    tree = el("div", "note-tree");
+    tree.setAttribute("aria-live", "polite");
+    const bottom = el("div", "sidebar-bottom");
+    bottom.append(btn(tx("Importer", "Import"), importNotes), btn(tx("Exporter ↓", "Export ↓"), exportNotes));
+    sidebar.append(tools, search, tabs, tree, bottom);
+    main = el("main", "main-content");
+    main.id = "main";
+    main.tabIndex = -1;
+    workspace.append(sidebar, main);
+    shell.append(header, workspace);
+    root.replaceChildren(shell);
+    editor = new Editor(main, { api, index: () => index, follow, changed: afterChange });
+    refresh().catch(report);
+  }
+  function signedIn(next, identity, until) {
+    invalidateAuth();
+    clearWorkspace();
+    dismissDialogs();
+    token = next;
+    user = identity;
+    expiresAt = until;
+    launch();
+  }
+  function renderTree() {
+    tree.replaceChildren();
+    const create = root.querySelector(".sidebar-tools .primary");
+    if (create)
+      create.disabled = !current || current.role === "reader";
+    if (!current) {
+      tree.append(el("p", "empty", client ? tx("Aucun coffre attribué. Contacte ton administrateur.", "No vault assigned. Contact your administrator.") : tx("Crée ton premier coffre dans « Coffres et accès ».", "Create your first vault under “Vaults & access”.")));
+      return;
+    }
+    const needle = query.toLocaleLowerCase().trim();
+    const wanted = notes.filter((n) => (filter === "trash" ? !!n.deletedAt : !n.deletedAt) && (!needle || n.path.toLocaleLowerCase().includes(needle) || (noteById(index, n.id)?.content || "").toLocaleLowerCase().includes(needle)));
+    const count = el("p", "tree-count", `${wanted.length} ${tx("notes", "notes")} · ${current.role === "reader" ? tx("lecture seule", "read only") : tx("édition", "editing")}`);
+    tree.append(count);
+    const add = (note, host) => {
+      const b = btn("", () => openNote(note.id), "note-item" + (editor.note?.id === note.id ? " active" : ""));
+      b.append(el("span", "note-glyph", note.deletedAt ? "↶" : "▤"), el("span", "note-label", titleOf(note.path)));
+      b.title = note.path;
+      b.setAttribute("aria-current", String(editor.note?.id === note.id));
+      host.append(b);
+    };
+    if (filter === "tags") {
+      const tags = new Map;
+      for (const note of wanted)
+        for (const tag of tagsOf(noteById(index, note.id)?.content || "")) {
+          const group = tags.get(tag) || [];
+          group.push(note);
+          tags.set(tag, group);
+        }
+      for (const [tag, tagged] of [...tags].sort((a, b) => a[0].localeCompare(b[0]))) {
+        const group = el("details", "folder");
+        group.open = true;
+        group.append(el("summary", "", `#${tag} · ${tagged.length}`));
+        tagged.forEach((n) => add(n, group));
+        tree.append(group);
+      }
+      if (!tags.size)
+        tree.append(el("p", "empty", tx("Ajoute #un-tag dans tes notes.", "Add #a-tag to your notes.")));
+    } else {
+      const folders = new Map;
+      for (const note of wanted.sort((a, b) => a.path.localeCompare(b.path))) {
+        const parts = note.path.split("/");
+        parts.pop();
+        let key = "";
+        let parent = tree;
+        for (const part of parts) {
+          key += part + "/";
+          if (!folders.has(key)) {
+            const folder = el("details", "folder");
+            folder.open = true;
+            folder.append(el("summary", "", part));
+            parent.append(folder);
+            folders.set(key, folder);
+          }
+          parent = folders.get(key);
+        }
+        add(note, parent);
+      }
+      if (!wanted.length)
+        tree.append(el("p", "empty", needle ? tx("Aucun résultat.", "No results.") : filter === "trash" ? tx("La corbeille est vide.", "Trash is empty.") : tx("Un coffre tout neuf. Écris ta première note.", "A fresh vault. Write your first note.")));
+    }
+  }
+  async function refresh() {
+    if (syncing || editor.busy)
+      return;
+    syncing = true;
+    const auth = authEpoch, request = ++refreshEpoch, selected = current?.id;
+    try {
+      const data = await api("vaults");
+      if (!alive(auth) || request !== refreshEpoch || selected !== current?.id)
+        return;
+      vaults = data.vaults;
+      const previous = current?.id;
+      current = vaults.find((v) => v.id === previous) || null;
+      vaultSelect.replaceChildren(...vaults.map((v) => {
+        const o = el("option", "", v.name);
+        o.value = v.id;
+        return o;
+      }));
+      if (!current && vaults.length && !editor.dirty && !editor.busy) {
+        await activateVault(vaults[0].id);
+        return;
+      }
+      if (current) {
+        vaultSelect.value = current.id;
+        await loadIndex();
+      } else {
+        notes = [];
+        index = [];
+        editor.setRole("reader");
+        if (!editor.dirty && !editor.busy)
+          editor.empty();
+        renderTree();
+      }
+    } finally {
+      if (alive(auth) && request === refreshEpoch)
+        syncing = false;
+    }
+  }
+  async function activateVault(id) {
+    current = vaults.find((v) => v.id === id) || null;
+    epoch++;
+    noteEpoch++;
+    notes = [];
+    index = [];
+    view = "editor";
+    editor.empty();
+    if (current) {
+      vaultSelect.value = current.id;
+      await loadIndex();
+    } else
+      renderTree();
+  }
+  async function loadIndex() {
+    if (!current)
+      return;
+    const request = ++epoch, id = current.id, auth = authEpoch;
+    const [metadata, contents] = await Promise.all([api(`vaults/${id}/notes`), api(`vaults/${id}/index`)]);
+    if (!alive(auth) || request !== epoch || id !== current?.id)
+      return;
+    notes = metadata.notes;
+    index = contents.notes.map((n) => ({ ...n, vaultId: id, deletedAt: null }));
+    current.role = metadata.role || current.role;
+    if (editor.note?.vaultId === id)
+      editor.setRole(current.role || "reader");
+    renderTree();
+    if (view === "graph")
+      main.replaceChildren(graphView(index, (id) => void openNote(id)));
+  }
+  async function openNote(id) {
+    if (!current)
+      return;
+    const vaultId = current.id;
+    await navigate(async (valid) => {
+      const { note } = await api(`vaults/${vaultId}/notes/${id}`);
+      if (!valid())
+        return;
+      view = "editor";
+      editor.show({ ...note, vaultId }, current?.role || "reader");
+      renderTree();
+      hideMenu();
+    });
+  }
+  function follow(target, from) {
+    const note = resolveLink(target, from, notes);
+    if (note)
+      openNote(note.id);
+    else
+      notice(tx("Lien absent ou ambigu : ", "Missing or ambiguous link: ") + target + tx(". Crée la note ou utilise son chemin complet.", ". Create the note or use its full path."));
+  }
+  async function afterChange(note) {
+    if (current?.id === note.vaultId)
+      await loadIndex();
+  }
+  async function newNote() {
+    if (!current || current.role === "reader")
+      return;
+    const auth = authEpoch, vaultId = current.id, ed = editor;
+    if (!await ed.canLeave() || !alive(auth) || current?.id !== vaultId || ed !== editor)
+      return;
+    dialog(tx("Nouvelle note", "New note"), (body, close) => {
+      const form = el("form"), path = input("", tx("Dossier/Ma note.md", "Folder/My note.md"));
+      path.required = true;
+      path.maxLength = 240;
+      const submit = el("button", "primary", tx("Créer la note", "Create note"));
+      submit.type = "submit";
+      form.append(field(tx("Nom ou chemin (.md)", "Name or path (.md)"), path), el("p", "muted", tx("Les dossiers se créent à partir du chemin. Les liens existants ne sont pas renommés automatiquement.", "Folders follow the path. Existing links are not automatically renamed.")), submit);
+      body.append(form);
+      path.focus();
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (submit.disabled || !body.isConnected || !alive(auth) || current?.id !== vaultId || current.role === "reader")
+          return;
+        const op = ed.begin();
+        if (!op)
+          return;
+        const navigation = ++noteEpoch, valid = () => alive(auth) && body.isConnected && current?.id === vaultId && navigation === noteEpoch && op.valid();
+        submit.disabled = true;
+        setDialogBusy(body, true);
+        try {
+          const name = /\.md$/i.test(path.value.trim()) ? path.value.trim() : path.value.trim() + ".md";
+          const { note } = await api(`vaults/${vaultId}/notes`, { path: name, content: "" }, "POST");
+          if (!valid())
+            return;
+          try {
+            await loadIndex();
+          } catch (e) {
+            if (valid())
+              report(e);
+          }
+          if (valid()) {
+            editor.show({ ...note, vaultId }, current?.role || "reader");
+            view = "editor";
+            renderTree();
+            hideMenu();
+            setDialogBusy(body, false);
+            close();
+          }
+        } catch (e) {
+          if (alive(auth))
+            report(e);
+        } finally {
+          op.release();
+          submit.disabled = false;
+          setDialogBusy(body, false);
+        }
+      };
+    });
+  }
+  async function showGraph() {
+    if (!current)
+      return;
+    await navigate((valid) => {
+      if (valid()) {
+        view = "graph";
+        editor.empty();
+        main.replaceChildren(graphView(index, (id) => void openNote(id)));
+        hideMenu();
+      }
+    });
+  }
+  function account() {
+    const auth = authEpoch, expectedUserId = user?.id;
+    dialog(tx("Mon accès", "My access"), (body, close) => {
+      body.append(el("p", "", (user?.label || "") + " · " + tx("Session jusqu’à ", "Session until ") + new Date(expiresAt).toLocaleString()), el("p", "muted", tx("La session reste uniquement dans cette page. Un rechargement demande ton code d’accès; les brouillons non enregistrés ne sont pas conservés.", "The session lives only in this page. Reloading requires your access code; unsaved drafts are not persisted.")));
+      body.append(btn(tx("Me reconnecter", "Sign in again"), () => dialog(tx("Renouveler ma session", "Renew my session"), (box, done) => {
+        box.append(loginView(api, async (next, identity, until) => {
+          if (!alive(auth) || user?.id !== expectedUserId)
+            throw new Error("superseded");
+          invalidateAuth();
+          token = next;
+          user = identity;
+          expiresAt = until;
+          info.textContent = identity.label;
+          if (current)
+            current.role = "reader";
+          editor.setRole("reader");
+          dismissDialogs();
+          const renewed = authEpoch;
+          try {
+            await refresh();
+            if (alive(renewed))
+              notice(tx("Session renouvelée. Brouillon conservé.", "Session renewed. Draft preserved."));
+          } catch (e) {
+            if (alive(renewed))
+              report(e);
+          }
+        }, { expectedUserId, release: releaseSession }));
+      })), btn(tx("Renouveler mon code", "Rotate my access code"), () => confirmAction(tx("Changer ton code d’accès ?", "Change your access code?"), tx("L’ancien code et tes autres sessions seront invalidés. Garde le nouveau code en lieu sûr.", "Your previous code and other sessions will be invalidated. Keep the new code safe."), async () => {
+        const data = await api("rotate-code", {}, "POST");
+        dialog(tx("Ton nouveau code", "Your new code"), (b) => secretBox(b, data.accessCode, tx("Conserve-le. Il ne sera plus affiché.", "Save it. It will not be shown again.")));
+      })), btn(tx("Me déconnecter", "Sign out"), async () => {
+        if (!await editor.canLeave() || !alive(auth))
+          return;
+        const op = editor.begin();
+        if (!op)
+          return;
+        let failed = false;
+        try {
+          await api("logout", {}, "POST");
+        } catch (e) {
+          failed = !superseded(e);
+        } finally {
+          if (alive(auth)) {
+            invalidateAuth();
+            clearWorkspace();
+            token = "";
+            user = null;
+            expiresAt = 0;
+            dismissDialogs();
+            launch();
+            if (failed)
+              notice(tx("Déconnecté de cette page. La déconnexion du serveur n’a pas pu être confirmée.", "Signed out on this page. Server logout could not be confirmed."), true);
+          }
+          op.release();
+        }
+      }, "danger-text"));
+    });
+  }
+  function importNotes() {
+    if (!current || current.role === "reader") {
+      notice(tx("Un accès d’édition est nécessaire.", "Editing permission is required."));
+      return;
+    }
+    const vaultId = current.id, auth = authEpoch, ed = editor;
+    dialog(tx("Importer des notes", "Import notes"), (body, close) => {
+      body.append(el("p", "muted", tx("Markdown .md ou export JSON Linked Notes. 100 fichiers / 2 Mio par import. Aucun fichier existant n’est écrasé. Les pièces jointes et .canvas ne sont pas importées.", "Markdown .md or Linked Notes JSON export. 100 files / 2 MiB per import. Existing files are never overwritten. Attachments and .canvas are not imported.")));
+      const files = el("input");
+      files.type = "file";
+      files.multiple = true;
+      files.accept = ".md,.json";
+      const folder = el("input");
+      folder.type = "file";
+      folder.multiple = true;
+      folder.setAttribute("webkitdirectory", "");
+      body.append(field(tx("Choisir des fichiers", "Choose files"), files), field(tx("Ou un dossier Markdown", "Or a Markdown folder"), folder));
+      const submit = btn(tx("Importer sans écraser", "Import without overwriting"), async () => {
+        if (submit.disabled || !body.isConnected || !alive(auth) || current?.id !== vaultId || current.role === "reader")
+          return;
+        const op = ed.begin();
+        if (!op)
+          return;
+        submit.disabled = true;
+        setDialogBusy(body, true);
+        const valid = () => alive(auth) && body.isConnected && current?.id === vaultId && op.valid();
+        try {
+          const selected = [...(folder.files?.length ? folder.files : files.files) || []];
+          if (!selected.length) {
+            notice(tx("Choisis des fichiers.", "Choose files."));
+            return;
+          }
+          const accepted = selected.filter((f) => /\.(md|json)$/i.test(f.name));
+          if (!accepted.length || accepted.length > 100 || accepted.reduce((n, f) => n + f.size, 0) > 2 * 1024 * 1024)
+            throw new Error(tx("Limite : 100 fichiers et 2 Mio.", "Limit: 100 files and 2 MiB."));
+          const imported = [];
+          for (const file of accepted) {
+            if (/\.json$/i.test(file.name)) {
+              const data = JSON.parse(await file.text());
+              if (data.format !== "linked-notes-v1" || !Array.isArray(data.notes))
+                throw new Error("invalid_import");
+              imported.push(...data.notes);
+            } else {
+              const relative = file.webkitRelativePath;
+              imported.push({ path: relative ? relative.split("/").slice(1).join("/") : file.name, content: await file.text() });
+            }
+          }
+          if (imported.length > 100)
+            throw new Error("too_many_files");
+          if (!valid())
+            return;
+          const result = await api(`vaults/${vaultId}/import`, { notes: imported }, "POST");
+          if (!valid())
+            return;
+          await loadIndex();
+          if (valid()) {
+            notice(`${result.imported} ${tx("notes importées.", "notes imported.")}`);
+            setDialogBusy(body, false);
+            close();
+          }
+        } finally {
+          op.release();
+          submit.disabled = false;
+          setDialogBusy(body, false);
+        }
+      }, "primary");
+      body.append(submit);
+    });
+  }
+  function exportNotes() {
+    if (!current)
+      return;
+    const vault = current, auth = authEpoch;
+    dialog(tx("Exporter le coffre", "Export vault"), (body, close) => {
+      body.append(el("p", "muted", tx("Notes enregistrées uniquement, hors corbeille et historique. Les brouillons ne sont pas inclus. Le ZIP contient de vrais fichiers .md et leurs dossiers, compatibles avec Obsidian.", "Saved notes only, excluding trash and history. Unsaved drafts are not included. The ZIP contains real .md files and folders, compatible with Obsidian.")));
+      const name = vault.name.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 80) || "vault";
+      for (const [label, format] of [[tx("Markdown (.zip)", "Markdown (.zip)"), "zip"], [tx("Export réimportable (.json)", "Re-importable export (.json)"), "json"]])
+        body.append(btn(label, async () => {
+          const data = await api(`vaults/${vault.id}/export`);
+          if (!alive(auth) || !body.isConnected)
+            return;
+          download(format === "zip" ? zipMarkdown(data.notes) : new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }), `${name}.${format}`);
+          close();
+        }, "primary"));
+    });
+  }
+  const beforeUnload = (e) => {
+    if (editor?.dirty || editor?.busy) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  };
+  const shortcut = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) {
+      e.preventDefault();
+      document.getElementById("note-search")?.focus();
+    }
+  };
+  window.addEventListener("beforeunload", beforeUnload);
+  document.addEventListener("keydown", shortcut);
+  const poll = setInterval(async () => {
+    if (document.hidden || !current || syncing || editor.busy || client && !token)
+      return;
+    const id = current.id;
+    try {
+      const data = await api(`vaults/${id}/notes`);
+      if (current?.id !== id)
+        return;
+      if (JSON.stringify(data.notes) !== JSON.stringify(notes)) {
+        notice(tx("Le coffre a changé. Actualise la liste; ton brouillon reste intact.", "This vault changed. Refresh the list; your draft stays intact."));
+      }
+    } catch {}
+  }, 30000);
+  launch();
+  return () => {
+    disposed = true;
+    invalidateAuth();
+    clearInterval(poll);
+    window.removeEventListener("beforeunload", beforeUnload);
+    document.removeEventListener("keydown", shortcut);
+    clearWorkspace();
+    dismissDialogs();
+    token = "";
+    user = null;
+    expiresAt = 0;
+    root.replaceChildren();
+  };
+}
+var appRoot = document.getElementById("app");
+if (appRoot)
+  startApp(appRoot);
+</script></body>
+</html>

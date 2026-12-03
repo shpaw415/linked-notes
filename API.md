@@ -1,0 +1,41 @@
+# Linked Notes implementation contract
+
+Original Markdown knowledge-base, inspired by Obsidian workflows, not an Obsidian fork or affiliated product. Shape: an app page plus a narrow authenticated public client surface; no MCP, AI, cron, provider, or dependencies. Bun + SQLite. Source UI is FR/EN and follows system theme.
+
+## Ownership during construction
+Backend member exclusively owns `server/api.ts`, `server/store.ts`, `server/security.ts`, `backend.test.ts`. Coordinator owns all other files, server entry, frontend, manifest, docs, packaging and publication. No worker edits the coordinator's files. Optional backend helper files require a message first so they can be declared in the manifest.
+
+## Backend export
+`createService({ dataDir: string, pageToken: string, ownerToken: string })` from `server/api.ts` returns `{fetch(req: Request): Promise<Response>, close(): void}`. It handles API routes only; all responses JSON, compact error `{error: string}` (stable English machine codes); no tokens or bodies logged. Expected errors use HTTP 400/401/403/404/409/413/429/503 as appropriate. JSON success objects below. Security headers no-store, nosniff, referrer-policy no-referrer, no CORS. Read request bodies with a real streamed byte limit (2 MiB max total; notes 256 KiB UTF-8). JSON writes require application/json. Synchronous SQLite transactions for redemption/import/notes revision+write+quota. Bind SQL parameters. Data directory 0700, database 0600 and private WAL/SHM via umask. Fail closed if real page token is configured but owner token is missing; dev open ONLY if pageToken is empty or dev-preview. No fixed dev incoming-header credential.
+
+Page token (`x-open-bot-page-token`) proves proxy only and is REQUIRED in production. ALL `/api/*` routes additionally require the exact owner header `x-open-bot-owner-token`; public `/client-api/*` routes use `x-linked-notes-session` (never URL/cookie/Authorization because proxy strips those). Only login is session-free. Random 32-byte secrets, SHA-256 hashes only persisted. Invitations single-use and expire after 24h; access codes are reusable secret credentials, initially returned ONCE on invitation redemption (or explicit client rotation), never in admin lists. Sessions expire after 8h and are revoked with the account; max 10 sessions/account. Login persistently rate limited globally (60/minute) and per code hash (8/15min) without trusting X-Forwarded-For; bounded pruning. Log out invalidates the current session. Owner revoke invalidates sessions, access code and pending invites. Admin recovery invitation for existing user rotates credentials only when redeemed. Max 100 vaults, 500 users, 500 pending invites, 2000 notes/vault, 16 MiB live+deleted+revision content/vault; max 30 revisions/note. Quota refusal is atomic and doesn't corrupt existing content. Persist auth throttles across restarts.
+
+## Common routes (owner prefix `/api`, client prefix `/client-api`)
+- GET `/vaults` -> `{vaults:[{id,name,role:"owner"|"editor"|"reader",noteCount,updatedAt}]}`. Owner sees all, clients only explicit active memberships.
+- GET `/vaults/:vaultId/notes` -> `{notes:[{id,path,revision,updatedAt,deletedAt:null|number}],role}`. Includes trash metadata, not contents. Membership checked on EVERY request.
+- GET `/vaults/:vaultId/notes/:noteId` -> `{note:{id,vaultId,path,content,revision,updatedAt,deletedAt:null|number}}`. Deny cross-vault IDs.
+- POST `/vaults/:vaultId/notes` `{path,content}` -> `{note}` (201).
+- PUT `/vaults/:vaultId/notes/:noteId` `{path,content,revision}` -> `{note}`. CAS revision, 409 `{error:"conflict"}`. Reader 403 for all mutations.
+- DELETE `/vaults/:vaultId/notes/:noteId` `{revision}` -> `{note}` soft-delete; revision++, journal.
+- POST `/vaults/:vaultId/notes/:noteId/restore` `{revision}` -> `{note}` restore; conflict on occupied path; revision++.
+- GET `/vaults/:vaultId/notes/:noteId/history` -> `{revisions:[{id,path,revision,createdAt,actor}]}` (metadata).
+- GET `/vaults/:vaultId/notes/:noteId/history/:revisionId` -> `{revision:{id,path,content,revision,createdAt,actor}}`.
+- GET `/vaults/:vaultId/export` -> `{format:"linked-notes-v1",vault:{name},notes:[{path,content}]}` live Markdown only, no credentials, memberships or history. Limits guarantee <= 18 MiB. Client UI builds a standards-compliant ZIP of .md files locally.
+- POST `/vaults/:vaultId/import` `{notes:[{path,content}]}` -> `{imported:number}`. Atomic, no overwrite; duplicate/colliding paths ->409. Max 100 files, 2 MiB total. `.md` only, canonical path validation no traversal, slash/backslash controls, absolute paths, duplicate normalized names, NUL, no browser HTML interpretation.
+- GET `/vaults/:vaultId/index` -> `{notes:[{id,path,content,revision,updatedAt}]}` live notes for full-text search, tags, graph and backlinks; bounded by vault quota. Only after membership check. No server SSRF or arbitrary filesystem reads.
+
+## Client auth
+- POST `/client-api/login` `{code}` -> `{token,expiresAt,user:{id,label},accessCode?:string}`. Codes prefixed `ln-invite-` or `ln-access-`; invitation redemption returns a fresh long-term accessCode once. All invalid/expired/revoked/used auth codes -> generic401, constant time secret comparison where applicable. No code echoed on error.
+- GET `/client-api/me` -> `{user:{id,label},expiresAt}`.
+- POST `/client-api/logout` `{}` -> `{ok:true}`.
+- POST `/client-api/rotate-code` `{}` -> `{accessCode}`; revoke all OTHER sessions and previous access code. No URL credentials.
+
+## Owner administration (`/api/admin`)
+- GET `/state` -> `{vaults:[{id,name,noteCount,updatedAt}],users:[{id,label,disabled:boolean}],memberships:[{userId,vaultId,role}],invites:[{id,userId,label,vaultId,role,expiresAt,usedAt:null|number,revoked:boolean}]}`. Never hashes/secrets/session tokens.
+- POST `/vaults` `{name}` -> `{vault}`201; PATCH `/vaults/:id` `{name}` -> `{vault}`.
+- POST `/invites` `{label,vaultId,role:"reader"|"editor",userId?:string}` -> `{id,code,userId,expiresAt}`201. New identity is pending until redemption. Optional existing userId for recovery, preserving other memberships; cannot revive disabled users implicitly.
+- DELETE `/invites/:id` `{}` -> `{ok:true}`.
+- PATCH `/users/:id` `{disabled:boolean}` -> `{ok:true}`. Revocation immediate; re-enable does NOT restore old secrets; issue recovery invitation.
+- PUT `/memberships` `{userId,vaultId,role:"reader"|"editor"}` -> `{ok:true}`; DELETE `/memberships` `{userId,vaultId}` -> `{ok:true}`.
+
+All paths validated strictly and capped at 240 chars, UTF-8. Folder hierarchy represented by note paths, no empty folders. Rename retains stable ID and warns UI that links aren't auto-rewritten. Tags and wikilinks are parsed by frontend, missing/ambiguous links shown explicitly. Auth response no-store; no secret persistence in source/test reports. No user seed data on installation.

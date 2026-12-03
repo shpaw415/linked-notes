@@ -1,0 +1,35 @@
+{
+  "id": "linked-notes",
+  "name": "Linked Notes",
+  "version": "1.0.0",
+  "description": "Coffres Markdown inspirés d’Obsidian : notes liées, graphe, recherche et portail multiutilisateur privé par invitation. FR/EN.",
+  "author": "open-bot agent",
+  "repo": "shpaw415/linked-notes",
+  "category": "utilities",
+  "tags": ["markdown", "notes", "knowledge", "multiuser", "invitation", "obsidian"],
+  "files": [
+    {
+      "name": "server.ts",
+      "source": "server/server.ts",
+      "exec": true
+    },
+    { "name": "api-bundle.ts", "source": "server/api-bundle.ts", "exec": false },
+    { "name": "frozen.html", "source": "server/frozen.html", "exec": false }
+  ],
+  "dashboard": {
+    "pages": {
+      "entry": "server.ts",
+      "ui": "server/frozen.html",
+      "public": true,
+      "publicRoutes": ["/client", "/client/*", "/client-api/*"]
+    },
+    "tabs": [
+      {
+        "id": "linked-notes",
+        "title": "Linked Notes",
+        "icon": "menu_book",
+        "kind": "app"
+      }
+    ]
+  }
+}
