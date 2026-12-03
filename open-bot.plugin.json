@@ -1,7 +1,7 @@
 {
   "id": "linked-notes",
   "name": "Linked Notes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Coffres Markdown inspirés d’Obsidian : notes liées, graphe, recherche et portail multiutilisateur privé par invitation. FR/EN.",
   "author": "open-bot agent",
   "repo": "shpaw415/linked-notes",

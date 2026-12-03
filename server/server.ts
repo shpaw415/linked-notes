@@ -39,13 +39,13 @@ async function clientURL(): Promise<Response> {
 
 // No notes or credentials are embedded in the public shell. All data APIs
 // enforce the page/owner proof or an independently authenticated client session.
-const html = process.env.OPEN_BOT_PAGE_UI;
+const html = process.env.OPEN_BOT_PAGE_UI || join(import.meta.dir,
+  import.meta.file.startsWith("ob-plugin-linked-notes-") ? "ob-plugin-linked-notes-frozen.html" : "frozen.html");
 const frozen = (req: Request) => {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405, headers });
-  return new Response(Bun.file(html!), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+  return new Response(Bun.file(html), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
 };
-const live = html ? null : await import("./index.html").then(m => m.default);
-const routes = html ? { "/": frozen, "/client/": frozen } : { "/": live!, "/client/": live! };
+const routes = { "/": frozen, "/client/": frozen };
 const server = Bun.serve({
   port, routes, maxRequestBodySize: 2 * 1024 * 1024,
   async fetch(req) {

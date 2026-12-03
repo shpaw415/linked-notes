@@ -27,8 +27,8 @@ try {
   check(await bundler.exited === 0, "Installed frontend must compile: " + buildError.slice(0, 1000));
   const page = randomBytes(32).toString("hex"), owner = randomBytes(32).toString("hex");
   const env = { ...process.env, OPEN_BOT_PAGE_PORT: "0", OPEN_BOT_PAGE_TOKEN: page, OPEN_BOT_PAGE_OWNER_TOKEN: owner, OPEN_BOT_PAGE_UI: html, LINKED_NOTES_DATA_DIR: dataDir };
-  async function start(): Promise<string> {
-    child = Bun.spawn(["bun", "/usr/local/bin/ob-plugin-linked-notes-server.ts"], { env, stdout: "pipe", stderr: "pipe" });
+  async function start(usePlatformUI = true): Promise<string> {
+    child = Bun.spawn(["bun", "/usr/local/bin/ob-plugin-linked-notes-server.ts"], { env: { ...env, OPEN_BOT_PAGE_UI: usePlatformUI ? html : "" }, stdout: "pipe", stderr: "pipe" });
     const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
     const first = await Promise.race([reader.read(), Bun.sleep(10000).then(() => { throw new Error("server_start_timeout") })]);
     const line = new TextDecoder().decode(first.value).split("\n").find(l => l.startsWith('{"plugin":'));
@@ -121,6 +121,9 @@ try {
   await admin("admin/users/" + invite.userId, { disabled: true }, "PATCH");
   check((await client("vaults", session)).res.status === 401, "disabled session immediately invalid");
   check((await request("/client-api/login", { code: access })).res.status === 401, "disabled access code invalid");
+  child!.kill(); await child!.exited; child = null; origin = await start(false);
+  const fallback = await fetch(origin + "/client/");
+  check(fallback.status === 200 && (await fallback.text()).includes("Linked Notes"), "installed declared standalone UI also works without platform UI override");
   passed.push("restart-repeatability-and-revocation");
   console.log(JSON.stringify({ ok: true, assertions: checks, scenarios: passed, installedPayload: true, frozenUI: true }));
 } finally {
