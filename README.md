@@ -57,7 +57,7 @@ ob-plugin validate .
 ob-plugin install --path .
 ```
 
-`package.ts` fabrique `server/api-bundle.ts` et le HTML autonome `server/frozen.html`. Trois fichiers seulement sont installés, sans imports de modules manquants ni chargement de scripts depuis un CDN. Le serveur utilise ce HTML autonome aussi en local : après une modification frontend, relancer `bun package.ts` puis recharger la page. Les sources frontend restent dans `server/index.html`, `app.ts`, `styles.css` et leurs modules TypeScript. Les tests s’exécutent sur des bases temporaires, jamais sur la base installée. `release-test.ts` vérifie les fichiers installés avec une instance et des données isolées. Serveur Bun et SQLite intégrés, zéro dépendance d’exécution. Licence MIT.
+`package.ts` fabrique `server/api-bundle.ts` et le HTML autonome `server/frozen.html`. Quatre fichiers seulement sont installés : serveur, backend groupé, interface autonome et entrée HTML source déclarée pour les vérifications de distribution. Seul le HTML autonome est servi : aucun module navigateur ni CDN n’est nécessaire à l’exécution. Après une modification frontend en local, relancer `bun package.ts` puis recharger la page. Les sources frontend complètes restent dans `server/index.html`, `app.ts`, `styles.css` et leurs modules TypeScript sur GitHub. Les tests s’exécutent sur des bases temporaires, jamais sur la base installée. `release-test.ts` vérifie les fichiers installés avec une instance et des données isolées. Serveur Bun et SQLite intégrés, zéro dépendance d’exécution. Licence MIT.
 
 ---
 
