@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 const base = await mkdtemp(join(tmpdir(), "linked-notes-release-"));
 if (!base.startsWith(join(tmpdir(), "linked-notes-release-"))) throw new Error("unsafe_test_path");
 const manifest = await Bun.file(new URL("open-bot.plugin.json", import.meta.url)).json();
+const sourceMode = process.argv.includes("--source");
 const payload = join(base, "payload"), dataDir = join(base, "data"), html = join(base, "frozen.html");
 await mkdir(payload); await mkdir(dataDir, { mode: 0o700 });
 let child: ReturnType<typeof Bun.spawn> | null = null, checks = 0;
@@ -18,7 +19,7 @@ try {
     const installed = "/usr/local/bin/ob-plugin-linked-notes-" + file.name;
     const destination = join(payload, file.source);
     await mkdir(join(destination, ".."), { recursive: true });
-    const bytes = await readFile(installed);
+    const bytes = await readFile(sourceMode ? new URL(file.source, import.meta.url) : installed);
     check(bytes.equals(await readFile(new URL(file.source, import.meta.url))), "Installed bytes match release candidate: " + file.name);
     await writeFile(destination, bytes);
   }
@@ -28,7 +29,7 @@ try {
   const page = randomBytes(32).toString("hex"), owner = randomBytes(32).toString("hex");
   const env = { ...process.env, OPEN_BOT_PAGE_PORT: "0", OPEN_BOT_PAGE_TOKEN: page, OPEN_BOT_PAGE_OWNER_TOKEN: owner, OPEN_BOT_PAGE_UI: html, LINKED_NOTES_DATA_DIR: dataDir };
   async function start(usePlatformUI = true): Promise<string> {
-    child = Bun.spawn(["bun", "/usr/local/bin/ob-plugin-linked-notes-server.ts"], { env: { ...env, OPEN_BOT_PAGE_UI: usePlatformUI ? html : "" }, stdout: "pipe", stderr: "pipe" });
+    child = Bun.spawn(["bun", sourceMode ? join(payload, "server/server.ts") : "/usr/local/bin/ob-plugin-linked-notes-server.ts"], { env: { ...env, OPEN_BOT_PAGE_UI: usePlatformUI ? html : "" }, stdout: "pipe", stderr: "pipe" });
     const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
     const first = await Promise.race([reader.read(), Bun.sleep(10000).then(() => { throw new Error("server_start_timeout") })]);
     const line = new TextDecoder().decode(first.value).split("\n").find(l => l.startsWith('{"plugin":'));
@@ -43,7 +44,7 @@ try {
     if (asOwner) headers["x-open-bot-owner-token"] = owner;
     if (session) headers["x-linked-notes-session"] = session;
     if (body !== undefined) headers["content-type"] = "application/json";
-    const res = await fetch(origin + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const res = await fetch(origin + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000) });
     const data = await res.json().catch(() => ({})); return { res, data };
   }
   const admin = (path: string, body?: unknown, method?: string) => request("/api/" + path, body, method, "", true);
@@ -62,13 +63,17 @@ try {
   const privateNote = (await admin(`vaults/${b.id}/notes`, { path: "Secret.md", content: "fictional isolated note" })).data.note;
   check(n.content === text && n.vaultId === a.id, "exact Markdown and vault id");
   const invite = (await admin("admin/invites", { label: "Fictional Editor", vaultId: a.id, role: "editor" })).data;
-  const auth = await request("/client-api/login", { code: invite.code });
-  check(auth.res.status === 200 && auth.data.token && auth.data.accessCode, "single-use invitation yields session and private code");
-  const session = auth.data.token, access = auth.data.accessCode;
-  check((await request("/client-api/login", { code: invite.code })).res.status === 401, "invitation cannot be reused");
+  const username = "fixture_editor", password = randomBytes(24).toString("base64url");
+  const auth = await request("/client-api/register", { code: invite.code, username: "Fixture_Editor", password });
+  check(auth.res.status === 201 && auth.data.token && !auth.data.accessCode && auth.data.user.username === username, "single-use invitation creates username/password account without an access code");
+  let session = auth.data.token;
+  check((await request("/client-api/register", { code: invite.code, username: "replayed_name", password })).res.status === 401, "invitation cannot be reused for another account");
+  check((await request("/client-api/login", { code: invite.code })).res.status !== 200, "invitation alone is not a login credential");
   check((await client("vaults", session)).data.vaults.length === 1, "client only sees assigned vault");
-  check((await request("/client-api/login", { code: access })).res.status === 200, "personal code reconnects");
-  passed.push("invitation-login-and-defaults");
+  const repeated = await request("/client-api/login", { username: "FIXTURE_EDITOR", password });
+  check(repeated.res.status === 200 && repeated.data.user.id === auth.data.user.id, "username/password reconnects case-insensitively");
+  check((await request("/client-api/login", { username, password: randomBytes(24).toString("base64url") })).res.status === 401, "wrong password generic refusal");
+  passed.push("invitation-signup-and-password-login");
 
   check((await request("/api/admin/state", undefined, "GET", "", false, true)).res.status === 401, "no page proof refused");
   check((await request("/api/admin/state")).res.status !== 200, "page proof alone not owner");
@@ -78,12 +83,12 @@ try {
   }
   check([403,404].includes((await client(`vaults/${b.id}/import`, session, { notes: [] })).res.status), "cross-vault import refused");
   const ri = (await admin("admin/invites", { label: "Fictional Reader", vaultId: a.id, role: "reader" })).data;
-  const reader = (await request("/client-api/login", { code: ri.code })).data.token;
+  const reader = (await request("/client-api/register", { code: ri.code, username: "fixture_reader", password: randomBytes(24).toString("base64url") })).data.token;
   check((await client(`vaults/${a.id}/notes`, reader, { path: "No.md", content: "denied" })).res.status === 403, "reader write denied");
   check((await client(`vaults/${a.id}/notes/${n.id}`, reader)).data.note.content === text, "reader can read allowed content");
   const staleInvite = (await admin("admin/invites", { label: "Fictional Editor", userId: invite.userId, vaultId: a.id, role: "editor" })).data;
   await admin("admin/memberships", { userId: invite.userId, vaultId: a.id, role: "reader" }, "PUT");
-  check((await request("/client-api/login", { code: staleInvite.code })).res.status === 401, "permission downgrade revokes stale invitation grant");
+  check((await request("/client-api/reset-password", { code: staleInvite.code, username, password: randomBytes(24).toString("base64url") })).res.status === 401, "permission downgrade revokes stale recovery invitation");
   check((await client(`vaults/${a.id}/notes`, session, { path: "Downgraded.md", content: "denied" })).res.status === 403, "existing session observes downgraded role");
   await admin("admin/memberships", { userId: invite.userId, vaultId: a.id, role: "editor" }, "PUT");
   passed.push("isolation-and-least-privilege");
@@ -107,25 +112,39 @@ try {
   check(n.deletedAt === null, "restore works");
   const exported = (await client(`vaults/${a.id}/export`, session)).data;
   check(exported.format === "linked-notes-v1" && exported.notes[0].content === "# Updated\n", "portable content export");
-  check(!JSON.stringify(exported).includes(access) && !JSON.stringify((await admin("admin/state")).data).includes(invite.code), "no credential leakage in exports/admin lists");
+  const stateText = JSON.stringify((await admin("admin/state")).data);
+  check(!JSON.stringify(exported).includes(password) && !stateText.includes(password) && !stateText.includes(invite.code) && !stateText.includes("$argon2"), "no plaintext password, password hash or invitation credential leakage");
   passed.push("hostile-input-concurrency-history-and-portability");
 
-  const bad = "ln-access-" + randomBytes(32).toString("hex");
-  for (let i = 0; i < 8; i++) check((await request("/client-api/login", { code: bad })).res.status === 401, "invalid code generic refusal");
-  check((await request("/client-api/login", { code: bad })).res.status === 429, "persistent per-code throttle");
+  const newPassword = randomBytes(24).toString("base64url");
+  check((await client("change-password", session, { currentPassword: password, newPassword })).res.status === 200, "authenticated password change");
+  check((await client("vaults", repeated.data.token)).res.status === 401, "password change revokes other sessions");
+  check((await client("vaults", session)).res.status === 200, "password change keeps current session");
+  check((await request("/client-api/login", { username, password })).res.status === 401, "old password no longer signs in");
+  const recover = (await admin("admin/invites", { label: "Fictional Editor", userId: invite.userId, vaultId: a.id, role: "editor" })).data;
+  check(recover.purpose === "reset", "owner recovery invitation has separate reset purpose");
+  const resetPassword = randomBytes(24).toString("base64url");
+  const reset = await request("/client-api/reset-password", { code: recover.code, username, password: resetPassword });
+  check(reset.res.status === 200 && reset.data.user.id === auth.data.user.id, "one-time recovery preserves account identity");
+  check((await client("vaults", session)).res.status === 401, "reset revokes prior sessions");
+  session = reset.data.token;
+  check((await request("/client-api/reset-password", { code: recover.code, username, password: newPassword })).res.status === 401, "recovery code cannot be reused");
+  const bad = "unknown_" + randomBytes(4).toString("hex"), wrong = randomBytes(24).toString("base64url");
+  for (let i = 0; i < 8; i++) check((await request("/client-api/login", { username: bad, password: wrong })).res.status === 401, "invalid username/password generic refusal");
+  check((await request("/client-api/login", { username: bad, password: wrong })).res.status === 429, "persistent per-username throttle");
   child!.kill(); await child!.exited; child = null; origin = await start();
-  check((await request("/client-api/login", { code: bad })).res.status === 429, "throttle survives process restart");
+  check((await request("/client-api/login", { username: bad, password: wrong })).res.status === 429, "throttle survives process restart");
   check((await client(`vaults/${a.id}/notes/${n.id}`, session)).data.note.content === "# Updated\n", "state and session survive restart");
   await admin("admin/memberships", { userId: invite.userId, vaultId: a.id }, "DELETE");
   check([403,404].includes((await client(`vaults/${a.id}/notes/${n.id}`, session)).res.status), "membership removal effective immediately");
   await admin("admin/users/" + invite.userId, { disabled: true }, "PATCH");
   check((await client("vaults", session)).res.status === 401, "disabled session immediately invalid");
-  check((await request("/client-api/login", { code: access })).res.status === 401, "disabled access code invalid");
+  check((await request("/client-api/login", { username, password: resetPassword })).res.status === 401, "disabled username/password invalid");
   child!.kill(); await child!.exited; child = null; origin = await start(false);
   const fallback = await fetch(origin + "/client/");
   check(fallback.status === 200 && (await fallback.text()).includes("Linked Notes"), "installed declared standalone UI also works without platform UI override");
   passed.push("restart-repeatability-and-revocation");
-  console.log(JSON.stringify({ ok: true, assertions: checks, scenarios: passed, installedPayload: true, frozenUI: true }));
+  console.log(JSON.stringify({ ok: true, assertions: checks, scenarios: passed, installedPayload: !sourceMode, candidatePayload: sourceMode, frozenUI: true }));
 } finally {
   if (child) { child.kill(); await child.exited }
   assert(base.startsWith(join(tmpdir(), "linked-notes-release-")) && base !== tmpdir());

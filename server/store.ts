@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, constants, fchmodSync, lstatSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { LIMITS, bytes, fail, hash, identifier, memberRole, newId, noteContent, notePath, record, revisionNumber, secret, shortText, validCode } from "./security";
+import { LIMITS, bytes, fail, identifier, memberRole, newId, noteContent, notePath, record, revisionNumber, shortText } from "./security";
+import { Credentials } from "./credentials";
 
 type Bind = string | number | null;
 export type Principal = string | null; // hashed session credential, or the independently authenticated owner
-type User = { id: string; label: string; expiresAt: number };
 type Note = { id: string; vaultId: string; path: string; content: string; revision: number; updatedAt: number; deletedAt: number | null };
 type StoredNote = Note & { pathKey: string; actor: string; contentBytes: number; exportBytes: number };
 const publicNote = (n: Note): Note => ({ id: n.id, vaultId: n.vaultId, path: n.path, content: n.content, revision: n.revision, updatedAt: n.updatedAt, deletedAt: n.deletedAt });
@@ -16,6 +16,7 @@ const preparedNote = (path: unknown, content: unknown) => {
 
 export class Store {
   private db: Database;
+  readonly auth: Credentials;
   constructor(dataDir: string) {
     if (typeof dataDir !== "string" || !isAbsolute(dataDir) || dataDir === "/") throw new Error("invalid_data_directory");
     const dir = resolve(dataDir), file = join(dir, "linked-notes.sqlite");
@@ -37,9 +38,11 @@ export class Store {
       opened = new Database(file, { create: true, strict: true });
       this.db = opened;
       this.db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
-      const version = this.one<{ user_version: number }>("PRAGMA user_version")!.user_version;
-      if (version !== 0 && version !== 1) throw new Error("unsupported_database_version");
-      this.db.exec(`BEGIN IMMEDIATE;
+      this.tx(() => {
+        const version = this.one<{ user_version: number }>("PRAGMA user_version")!.user_version;
+        if (version === 2) return;
+        if (version !== 0 && version !== 1) throw new Error("unsupported_database_version");
+        if (version === 0) this.db.exec(`
         CREATE TABLE IF NOT EXISTS vaults(id TEXT PRIMARY KEY,name TEXT NOT NULL,updatedAt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,label TEXT NOT NULL,disabled INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 0,accessHash TEXT UNIQUE);
         CREATE TABLE IF NOT EXISTS memberships(userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,vaultId TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('reader','editor')),PRIMARY KEY(userId,vaultId));
@@ -53,8 +56,21 @@ export class Store {
         CREATE UNIQUE INDEX IF NOT EXISTS note_live_path ON notes(vaultId,pathKey) WHERE deletedAt IS NULL;
         CREATE INDEX IF NOT EXISTS note_vault ON notes(vaultId);
         CREATE TABLE IF NOT EXISTS revisions(id TEXT PRIMARY KEY,noteId TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,path TEXT NOT NULL,content TEXT NOT NULL,contentBytes INTEGER NOT NULL,revision INTEGER NOT NULL,createdAt INTEGER NOT NULL,actor TEXT NOT NULL);
-        CREATE UNIQUE INDEX IF NOT EXISTS revision_note ON revisions(noteId,revision);
-        PRAGMA user_version=1; COMMIT;`);
+        CREATE UNIQUE INDEX IF NOT EXISTS revision_note ON revisions(noteId,revision);`);
+        // Preserve all identities and data; never carry legacy sign-in authority forward.
+        this.db.exec(`ALTER TABLE users ADD COLUMN username TEXT COLLATE NOCASE;
+          ALTER TABLE users ADD COLUMN passwordHash TEXT;
+          ALTER TABLE users ADD COLUMN credentialVersion INTEGER NOT NULL DEFAULT 0;
+          CREATE UNIQUE INDEX user_username ON users(username) WHERE username IS NOT NULL;
+          CREATE TRIGGER user_immutable_username BEFORE UPDATE OF username ON users
+            WHEN OLD.username IS NOT NULL AND NEW.username IS NOT OLD.username COLLATE BINARY
+            BEGIN SELECT RAISE(ABORT,'immutable_username'); END;
+          ALTER TABLE invites ADD COLUMN purpose TEXT NOT NULL DEFAULT 'signup' CHECK(purpose IN ('signup','reset'));
+          UPDATE users SET accessHash=NULL WHERE accessHash IS NOT NULL;
+          DELETE FROM sessions;
+          PRAGMA user_version=2;`);
+      });
+      this.auth = new Credentials(opened);
     } catch (error) { opened?.close(); throw error; }
     finally { process.umask(oldMask); }
   }
@@ -69,18 +85,8 @@ export class Store {
     if (!vault) fail(404, "not_found");
     return vault;
   }
-  private user(id: string) {
-    const user = this.one<{ id: string; label: string; disabled: number }>("SELECT id,label,disabled FROM users WHERE id=?", identifier(id));
-    if (!user) fail(404, "not_found");
-    return user;
-  }
-  me(principal: string): User {
-    const user = this.one<User>("SELECT u.id,u.label,s.expiresAt FROM sessions s JOIN users u ON u.id=s.userId WHERE s.hash=? AND s.expiresAt>? AND u.disabled=0 AND u.active=1", principal, Date.now());
-    if (!user) fail(401, "unauthorized");
-    return user;
-  }
   requireRole(principal: Principal, vaultId: string, write = false): { role: "owner" | "editor" | "reader"; actor: string } {
-    const user = principal === null ? null : this.me(principal);
+    const user = principal === null ? null : this.auth.me(principal);
     this.vault(vaultId);
     const role = user ? this.one<{ role: "reader" | "editor" }>("SELECT role FROM memberships WHERE userId=? AND vaultId=?", user.id, vaultId)?.role : "owner";
     if (!role || (write && role === "reader")) fail(403, "forbidden");
@@ -101,7 +107,7 @@ export class Store {
   private touch(vaultId: string) { this.run("UPDATE vaults SET updatedAt=? WHERE id=?", Date.now(), vaultId); }
   listVaults(principal: Principal) {
     return this.tx(() => {
-      const user = principal === null ? null : this.me(principal);
+      const user = principal === null ? null : this.auth.me(principal);
       const select = "SELECT v.id,v.name,v.updatedAt,(SELECT COUNT(*) FROM notes n WHERE n.vaultId=v.id AND n.deletedAt IS NULL) AS noteCount,";
       return user ? this.all(`${select}m.role FROM vaults v JOIN memberships m ON m.vaultId=v.id WHERE m.userId=? ORDER BY v.name,v.id`, user.id)
         : this.all(`${select}'owner' AS role FROM vaults v ORDER BY v.name,v.id`);
@@ -173,9 +179,9 @@ export class Store {
   state() {
     return this.tx(() => ({
       vaults: this.listVaults(null).map(({ role: _, ...vault }) => vault),
-      users: this.all<{ id: string; label: string; disabled: number }>("SELECT id,label,disabled FROM users ORDER BY id").map(u => ({ ...u, disabled: !!u.disabled })),
+      users: this.auth.users(),
       memberships: this.all("SELECT userId,vaultId,role FROM memberships ORDER BY userId,vaultId"),
-      invites: this.all<{ revoked: number }>("SELECT id,userId,label,vaultId,role,expiresAt,usedAt,revoked FROM invites ORDER BY id").map(i => ({ ...i, revoked: !!i.revoked })),
+      invites: this.auth.invites(),
     }));
   }
   createVault(name: unknown) {
@@ -190,99 +196,16 @@ export class Store {
     const text = shortText(name, "name");
     return this.tx(() => { this.vault(id); this.run("UPDATE vaults SET name=?,updatedAt=? WHERE id=?", text, Date.now(), id); return { ...this.vault(id), noteCount: this.count("SELECT COUNT(*) AS n FROM notes WHERE vaultId=? AND deletedAt IS NULL", id) }; });
   }
-  invite(input: Record<string, unknown>) {
-    const label = shortText(input.label, "label"), vaultId = identifier(input.vaultId), role = memberRole(input.role);
-    const userId = input.userId === undefined ? newId() : identifier(input.userId);
-    return this.tx(() => {
-      this.vault(vaultId);
-      if (this.count("SELECT COUNT(*) AS n FROM invites WHERE usedAt IS NULL AND revoked=0 AND expiresAt>?", Date.now()) >= LIMITS.invites) fail(413, "quota_exceeded");
-      if (input.userId !== undefined) { if (this.user(userId).disabled) fail(409, "user_disabled"); }
-      else {
-        if (this.count("SELECT COUNT(*) AS n FROM users") >= LIMITS.users) fail(413, "quota_exceeded");
-        this.run("INSERT INTO users(id,label) VALUES(?,?)", userId, label);
-      }
-      const id = newId(), code = secret("invite"), expiresAt = Date.now() + LIMITS.invitationMs;
-      this.run("INSERT INTO invites(id,userId,label,vaultId,role,codeHash,expiresAt) VALUES(?,?,?,?,?,?,?)", id, userId, label, vaultId, role, hash(code), expiresAt);
-      return { id, code, userId, expiresAt };
-    });
-  }
-  revokeInvite(id: string) {
-    return this.tx(() => { if (!this.run("UPDATE invites SET revoked=1 WHERE id=?", identifier(id)).changes) fail(404, "not_found"); return { ok: true }; });
-  }
-  setDisabled(id: string, disabled: unknown) {
-    if (typeof disabled !== "boolean") fail(400, "invalid_request");
-    return this.tx(() => {
-      this.user(id); this.run("UPDATE users SET disabled=? WHERE id=?", +disabled, id);
-      if (disabled) {
-        this.run("UPDATE users SET accessHash=NULL WHERE id=?", id);
-        this.run("DELETE FROM sessions WHERE userId=?", id);
-        this.run("UPDATE invites SET revoked=1 WHERE userId=?", id);
-      }
-      return { ok: true };
-    });
-  }
   membership(input: Record<string, unknown>, remove: boolean) {
     const userId = identifier(input.userId), vaultId = identifier(input.vaultId), role = remove ? null : memberRole(input.role);
     return this.tx(() => {
-      this.user(userId); this.vault(vaultId);
+      if (!this.one("SELECT id FROM users WHERE id=?", userId)) fail(404, "not_found");
+      this.vault(vaultId);
       if (remove) this.run("DELETE FROM memberships WHERE userId=? AND vaultId=?", userId, vaultId);
       else this.run("INSERT INTO memberships VALUES(?,?,?) ON CONFLICT(userId,vaultId) DO UPDATE SET role=excluded.role", userId, vaultId, role);
       // A stale invitation must not restore rights the owner just changed or removed.
       this.run("UPDATE invites SET revoked=1 WHERE userId=? AND vaultId=? AND usedAt IS NULL AND revoked=0", userId, vaultId);
       return { ok: true };
-    });
-  }
-  private throttle(bucket: string, limit: number, windowMs: number) {
-    const allowed = this.tx(() => {
-      const now = Date.now();
-      this.run("DELETE FROM throttles WHERE bucket IN (SELECT bucket FROM throttles WHERE resetAt<=? LIMIT 128)", now);
-      const existing = this.one<{ attempts: string }>("SELECT attempts FROM throttles WHERE bucket=?", bucket);
-      const attempts: number[] = existing ? JSON.parse(existing.attempts).filter((time: number) => time > now - windowMs) : [];
-      if (attempts.length >= limit || (!existing && this.count("SELECT COUNT(*) AS n FROM throttles") >= 1024)) return false;
-      attempts.push(now);
-      this.run("INSERT INTO throttles VALUES(?,?,?,?) ON CONFLICT(bucket) DO UPDATE SET count=excluded.count,resetAt=excluded.resetAt,attempts=excluded.attempts", bucket, attempts.length, Math.max(...attempts) + windowMs, JSON.stringify(attempts));
-      return true;
-    });
-    if (!allowed) fail(429, "rate_limited");
-  }
-  startLogin() { this.throttle("global", 60, 60_000); }
-  private issueSession(userId: string) {
-    const token = secret("session"), now = Date.now(), expiresAt = now + LIMITS.sessionMs;
-    this.run("DELETE FROM sessions WHERE hash IN (SELECT hash FROM sessions WHERE expiresAt<=? LIMIT 128)", now);
-    this.run("DELETE FROM sessions WHERE userId=? AND hash NOT IN (SELECT hash FROM sessions WHERE userId=? ORDER BY createdAt DESC,rowid DESC LIMIT ?)", userId, userId, LIMITS.sessions - 1);
-    this.run("INSERT INTO sessions VALUES(?,?,?,?)", hash(token), userId, now, expiresAt);
-    const user = this.user(userId);
-    return { token, expiresAt, user: { id: user.id, label: user.label } };
-  }
-  login(input: unknown) {
-    const code = typeof input === "string" && input.length <= 128 ? input : "";
-    this.throttle(`code:${hash(code)}`, 8, 900_000);
-    if (!validCode(code)) fail(401, "unauthorized");
-    return this.tx(() => {
-      if (code.startsWith("ln-access-")) {
-        const user = this.one<{ id: string }>("SELECT id FROM users WHERE accessHash=? AND disabled=0 AND active=1", hash(code));
-        if (!user) fail(401, "unauthorized");
-        return this.issueSession(user.id);
-      }
-      const invite = this.one<{ id: string; userId: string; vaultId: string; role: string }>(`SELECT i.id,i.userId,i.vaultId,i.role FROM invites i JOIN users u ON u.id=i.userId
-        WHERE i.codeHash=? AND i.usedAt IS NULL AND i.revoked=0 AND i.expiresAt>? AND u.disabled=0`, hash(code), Date.now());
-      if (!invite) fail(401, "unauthorized");
-      const accessCode = secret("access");
-      this.run("UPDATE invites SET usedAt=? WHERE id=?", Date.now(), invite.id);
-      this.run("UPDATE invites SET revoked=1 WHERE userId=? AND id<>? AND usedAt IS NULL", invite.userId, invite.id);
-      this.run("DELETE FROM sessions WHERE userId=?", invite.userId);
-      this.run("UPDATE users SET active=1,accessHash=? WHERE id=?", hash(accessCode), invite.userId);
-      this.run("INSERT INTO memberships VALUES(?,?,?) ON CONFLICT(userId,vaultId) DO UPDATE SET role=excluded.role", invite.userId, invite.vaultId, invite.role);
-      return { ...this.issueSession(invite.userId), accessCode };
-    });
-  }
-  logout(p: string) { return this.tx(() => { this.me(p); this.run("DELETE FROM sessions WHERE hash=?", p); return { ok: true }; }); }
-  rotate(p: string) {
-    return this.tx(() => {
-      const user = this.me(p), accessCode = secret("access");
-      this.run("UPDATE users SET accessHash=? WHERE id=?", hash(accessCode), user.id);
-      this.run("DELETE FROM sessions WHERE userId=? AND hash<>?", user.id, p);
-      return { accessCode };
     });
   }
 }

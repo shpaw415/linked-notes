@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { backlinksOf, edgesOf, noteById, resolveLink, type Note } from "./server/model";
-import { button, deferred, DomNode, flush, installDOM } from "./ui-test-dom";
+import { button, control, deferred, DomNode, flush, installDOM } from "./ui-test-dom";
 
 const initial = installDOM();
 const { Editor } = await import("./server/editor");
@@ -9,21 +9,32 @@ const { startApp } = await import("./server/app");
 initial.restore();
 let dom: ReturnType<typeof installDOM>, stop: (() => void) | undefined;
 beforeEach(() => { dom = installDOM() });
-afterEach(() => { stop?.(); stop = undefined; dom.restore() });
+afterEach(() => { try { stop?.(); expect(dom.storageTouches).toEqual([]) } finally { stop = undefined; dom.restore() } });
 
 const note = (id: string, path: string, content = "", deletedAt: number | null = null): Note => ({ id, vaultId: "vault-a", path, content, revision: 1, updatedAt: 1, deletedAt });
 const alpha = () => note("alpha", "Alpha.md", "Synthetic private Alpha");
 const beta = () => note("beta", "Beta.md", "Synthetic private Beta");
-type RequestFixture = { path: string; method: string; body: any; session: string | undefined; signal: AbortSignal };
+type RequestFixture = { path: string; method: string; body: any; session: string | undefined; signal: AbortSignal; options: RequestInit };
+function expectSessionRelease(request: RequestFixture, token: string): void {
+  expect(request.path).toBe("logout"); expect(request.method).toBe("POST"); expect(request.session).toBe(token);
+  expect(new Headers(request.options.headers).get("content-type")).toBe("application/json");
+  expect(request.options.body).toBe("{}");
+}
+const fixturePassword = " synthetic 🧪 password ", fixtureCode = "fixture-single-use";
+const session = (username = "synthetic-a") => {
+  const b = username.toLowerCase() === "synthetic-b";
+  return { token: b ? "session-b-fixture" : "session-a-fixture", user: { id: b ? "user-b" : "user-a", label: b ? "User B" : "User A", username: username.toLowerCase() }, expiresAt: 30000000 };
+};
 function appFixture() {
   const notes = [alpha(), beta()], calls: RequestFixture[] = [], overrides = new Map<string, (r: RequestFixture) => any>();
   let role = "editor";
   (globalThis as any).fetch = async (url: string, init: RequestInit) => {
     const path = new URL(url, "https://fixture.invalid/client/").pathname.replace(/^\/(client-api|api)\//, "");
-    const call: RequestFixture = { path, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : undefined, session: (init.headers as any)?.["x-linked-notes-session"], signal: init.signal! }; calls.push(call);
+    const call: RequestFixture = { path, method: init.method!, body: init.body ? JSON.parse(String(init.body)) : undefined, session: (init.headers as any)?.["x-linked-notes-session"], signal: init.signal!, options: init }; calls.push(call);
     let data: any;
     if (overrides.has(call.method + " " + path)) data = await overrides.get(call.method + " " + path)!(call);
-    else if (path === "login") data = { token: call.body.code === "synthetic-b" ? "session-b-fixture" : "session-a-fixture", user: { id: call.body.code === "synthetic-b" ? "user-b" : "user-a", label: call.body.code === "synthetic-b" ? "User B" : "User A" }, expiresAt: 30000000 };
+    else if (path === "login" || path === "register" || path === "reset-password") data = session(call.body.username);
+    else if (path === "change-password") data = { ok: true };
     else if (path === "logout") data = { ok: true };
     else if (path === "vaults") data = { vaults: [{ id: "vault-a", name: "A private vault", role, noteCount: notes.length, updatedAt: 1 }] };
     else if (path === "vaults/vault-a/index") data = { notes: notes.filter(n => !n.deletedAt) };
@@ -35,18 +46,124 @@ function appFixture() {
   stop = startApp(dom.root as unknown as HTMLElement, true);
   return { notes, calls, overrides, setRole(next: string) { role = next } };
 }
-async function signIn(code = "synthetic-a", host = dom.root): Promise<void> {
-  const form = host.querySelector("form")!; form.querySelector("input")!.value = code; await form.emit("submit"); await flush();
+const authForm = (mode: string, host = dom.body) => host.querySelector(`form[data-auth-mode="${mode}"]`)!;
+function fill(form: DomNode, fields: Record<string, string>): void { for (const [name, value] of Object.entries(fields)) control(form, name).value = value }
+const secretValues = (form: DomNode) => form.querySelectorAll('input[type="password"]').map(n => n.value);
+async function signIn(username = "synthetic-a", host = dom.root): Promise<void> {
+  const form = authForm("login", host); fill(form, { username, password: fixturePassword }); await form.emit("submit"); await flush();
 }
 const source = (host = dom.root) => host.querySelector("textarea.source")!;
-async function renew(code = "synthetic-a"): Promise<void> {
+async function renew(username = "synthetic-a"): Promise<void> {
   await button(dom.root, "My access").click(); await button(dom.body, "Sign in again").click();
-  await signIn(code, dom.body.querySelectorAll("dialog").at(-1)!);
+  await signIn(username, dom.body.querySelectorAll("dialog").at(-1)!);
 }
 function editorFixture(api: (...args: any[]) => Promise<any>, changed = async (_n: Note) => {}) {
   const ed = new Editor(dom.root as unknown as HTMLElement, { api, index: () => [], follow() {}, changed });
   return ed;
 }
+
+describe("password authentication forms", () => {
+  test("default login sends only username and exact password and clears on failure and success", async () => {
+    const f = appFixture(), form = authForm("login");
+    expect(form.querySelectorAll("input").map(n => [n.name, n.autocomplete, n.type, n.required])).toEqual([
+      ["username", "username", "text", true], ["password", "current-password", "password", true],
+    ]);
+    f.overrides.set("POST login", () => Response.json({ error: "unauthorized" }, { status: 401 }));
+    await signIn(" Synthetic-A ");
+    const request = f.calls[0]; expect(request.path).toBe("login");
+    expect(request.body).toEqual({ username: "Synthetic-A", password: fixturePassword });
+    expect(request.options.credentials).toBe("omit"); expect(request.options.redirect).toBe("error"); expect(request.session).toBeUndefined();
+    expect(form.textContent).toContain("Incorrect username or password"); expect(secretValues(form)).toEqual([""]);
+    f.overrides.set("POST login", () => Response.json({ error: fixturePassword }, { status: 500 })); await signIn();
+    expect(form.textContent).not.toContain(fixturePassword); expect(form.textContent).toContain("Could not complete");
+    f.overrides.delete("POST login"); await signIn();
+    expect(form.isConnected).toBe(false); expect(secretValues(form)).toEqual([""]); expect(dom.root.querySelector(".identity")!.textContent).toBe("User A");
+  });
+
+  for (const [mode, action, path] of [["register", "Create account", "register"], ["reset", "Reset password", "reset-password"]] as const) {
+    test(`${mode}: explicit fields, validation, exact request, and secret cleanup`, async () => {
+      const f = appFixture(); await button(dom.root, action).click(); const form = authForm(mode);
+      expect(authForm("login")).toBeNull();
+      expect(form.querySelectorAll("input").map(n => [n.name, n.autocomplete])).toEqual([
+        ["code", "one-time-code"], ["username", "username"], ["password", "new-password"], ["confirmPassword", "new-password"],
+      ]);
+      expect(dom.root.textContent).toContain("administrator");
+      fill(form, { username: " Synthetic-A ", password: fixturePassword, confirmPassword: fixturePassword });
+      await form.emit("submit"); expect(form.textContent).toContain("Enter your single-use code");
+      fill(form, { code: ` ${fixtureCode} `, username: "x!" }); await form.emit("submit");
+      expect(form.textContent).toContain("3 to 40 characters");
+      fill(form, { username: " Synthetic-A " });
+      for (const invalid of ["short", "🧪".repeat(257), fixturePassword + "\uD800"]) {
+        fill(form, { password: invalid, confirmPassword: invalid }); await form.emit("submit"); expect(form.textContent).toContain("12 to 256");
+      }
+      fill(form, { password: fixturePassword }); await form.emit("submit");
+      expect(form.textContent).toContain("Passwords do not match"); expect(dom.document.activeElement).toBe(control(form, "confirmPassword")); expect(f.calls).toEqual([]);
+      fill(form, { confirmPassword: fixturePassword });
+      const error = mode === "register" ? "username_unavailable" : "unauthorized";
+      f.overrides.set("POST " + path, () => Response.json({ error }, { status: mode === "register" ? 409 : 401 }));
+      await form.emit("submit"); expect(secretValues(form)).toEqual(["", "", ""]);
+      expect(form.textContent).toContain(mode === "register" ? "username is unavailable" : "code or details were not accepted");
+      const response = deferred<Response>(), password = "🧪".repeat(256);
+      f.overrides.set("POST " + path, () => response.promise);
+      fill(form, { code: ` ${fixtureCode} `, password, confirmPassword: password });
+      const submitting = form.emit("submit"); await flush(); await form.emit("submit"); await button(dom.root, "Sign in").click();
+      expect(authForm(mode)).toBe(form); expect(f.calls.filter(r => r.path === path)).toHaveLength(2);
+      expect(f.calls.at(-1)!.body).toEqual({ code: fixtureCode, username: "Synthetic-A", password });
+      expect(f.calls.at(-1)!.session).toBeUndefined();
+      response.resolve(Response.json(session(), { status: mode === "register" ? 201 : 200 })); await submitting; await flush();
+      expect(form.isConnected).toBe(false); expect(secretValues(form)).toEqual(["", "", ""]);
+      expect(dom.root.querySelector(".identity")!.textContent).toBe("User A"); expect(dom.body.querySelector("dialog")).toBeNull();
+    });
+  }
+
+  test("switching forms and disposing clear secrets; a late session is not adopted", async () => {
+    const f = appFixture(), login = authForm("login"); fill(login, { password: fixturePassword });
+    await button(dom.root, "Create account").click(); expect(secretValues(login)).toEqual([""]);
+    const register = authForm("register"); fill(register, { code: fixtureCode, password: fixturePassword, confirmPassword: fixturePassword });
+    await button(dom.root, "Reset password").click(); expect(secretValues(register)).toEqual(["", "", ""]);
+    await register.emit("submit"); expect(f.calls).toEqual([]);
+    const reset = authForm("reset"), pending = deferred<any>(); f.overrides.set("POST reset-password", () => pending.promise);
+    fill(reset, { code: fixtureCode, username: "synthetic-a", password: fixturePassword, confirmPassword: fixturePassword });
+    const submitting = reset.emit("submit"); await flush(); stop!(); stop = undefined;
+    expect(secretValues(reset)).toEqual(["", "", ""]); expect(f.calls[0].signal.aborted).toBe(true);
+    pending.resolve(session()); await submitting; await flush();
+    expect(dom.root.children).toEqual([]); expect(f.calls.map(r => r.path)).toEqual(["reset-password", "logout"]);
+    expectSessionRelease(f.calls[1], "session-a-fixture");
+  });
+
+  test("My access validates and changes the password without replacing the draft or active session", async () => {
+    const f = appFixture(); await signIn(); await button(dom.root, "Alpha").click(); await source().type("Draft survives password change");
+    await button(dom.root, "My access").click(); await button(dom.body, "Change my password").click();
+    const form = authForm("change-password"), modal = form.closest("dialog")!, replacement = " second synthetic password ";
+    expect(control(form, "username").value).toBe("synthetic-a"); expect(control(form, "username").readOnly).toBe(true);
+    expect(form.querySelectorAll("input").map(n => [n.name, n.autocomplete])).toEqual([
+      ["username", "username"], ["currentPassword", "current-password"], ["newPassword", "new-password"], ["confirmPassword", "new-password"],
+    ]);
+    await form.emit("submit"); expect(form.textContent).toContain("Enter your current password");
+    fill(form, { currentPassword: fixturePassword, newPassword: "short" }); await form.emit("submit"); expect(form.textContent).toContain("12 to 256");
+    fill(form, { newPassword: replacement }); await form.emit("submit"); expect(form.textContent).toContain("Passwords do not match");
+    expect(f.calls.some(r => r.path === "change-password")).toBe(false);
+    f.overrides.set("POST change-password", () => Response.json({ error: "unauthorized" }, { status: 401 }));
+    fill(form, { confirmPassword: replacement }); await form.emit("submit");
+    expect(form.textContent).toContain("Incorrect current password or expired session"); expect(secretValues(form)).toEqual(["", "", ""]);
+    const response = deferred<any>(); f.overrides.set("POST change-password", () => response.promise);
+    fill(form, { currentPassword: fixturePassword, newPassword: replacement, confirmPassword: replacement });
+    const changing = form.emit("submit"); await flush(); await modal.emit("cancel"); await button(modal, "×").click(); await form.emit("submit");
+    expect(modal.open).toBe(true); expect(f.calls.filter(r => r.path === "change-password")).toHaveLength(2);
+    expect(f.calls.at(-1)!.body).toEqual({ currentPassword: fixturePassword, newPassword: replacement }); expect(f.calls.at(-1)!.session).toBe("session-a-fixture");
+    response.resolve({ ok: true }); await changing;
+    expect(secretValues(form)).toEqual(["", "", ""]); expect(dom.body.querySelector("dialog")).toBeNull(); expect(dom.body.textContent).toContain("Password changed");
+    expect(source().value).toBe("Draft survives password change"); expect(dom.root.textContent).toContain("Unsaved changes");
+    await button(dom.root, "↻").click(); expect(f.calls.at(-1)!.session).toBe("session-a-fixture");
+  });
+
+  test("dismissing password change scrubs detached inputs and makes the form inert", async () => {
+    const f = appFixture(); await signIn(); await button(dom.root, "My access").click(); await button(dom.body, "Change my password").click();
+    const form = authForm("change-password"); fill(form, { currentPassword: fixturePassword, newPassword: fixturePassword, confirmPassword: fixturePassword });
+    await form.closest("dialog")!.emit("cancel"); expect(form.isConnected).toBe(false); expect(secretValues(form)).toEqual(["", "", ""]);
+    await form.emit("submit"); expect(f.calls.some(r => r.path === "change-password")).toBe(false);
+  });
+});
 
 describe("UI-01 identity and session ownership", () => {
   test("different-account renewal never labels or operates A state as B; rejected B token is revoked", async () => {
@@ -55,7 +172,8 @@ describe("UI-01 identity and session ownership", () => {
     expect(dom.root.querySelector(".identity")!.textContent).toBe("User A"); expect(source().value).toBe("Unsaved A draft");
     expect(dom.root.querySelector(".vault-select")!.textContent).toBe("A private vault");
     expect(dom.body.textContent).toContain("different account");
-    expect(f.calls.filter(r => r.path === "logout").map(r => r.session)).toEqual(["session-b-fixture"]);
+    const releases = f.calls.filter(r => r.path === "logout"); expect(releases).toHaveLength(1);
+    expectSessionRelease(releases[0], "session-b-fixture");
     expect(f.calls.filter(r => r.path !== "login" && r.path !== "logout").every(r => r.session === "session-a-fixture")).toBe(true);
   });
   test("same-user renewal preserves draft and refreshes a downgraded role", async () => {
@@ -65,13 +183,18 @@ describe("UI-01 identity and session ownership", () => {
     expect(button(dom.root, "Save").hidden).toBe(true); expect(button(dom.root, "New note").disabled).toBe(true);
     expect(dom.root.textContent).toContain("Unsaved changes"); expect(f.calls.filter(r => r.path === "vaults").length).toBe(2);
   });
-  test("a mismatched invitation's one-time access code is not lost or adopted as the current account", async () => {
+  test("renewal exposes only login, rejects a mismatched identity and never displays a legacy personal code", async () => {
     const f = appFixture(); await signIn(); await button(dom.root, "Alpha").click();
-    f.overrides.set("POST login", () => ({ token: "invitation-session-b-fixture", user: { id: "user-b", label: "User B" }, expiresAt: 30000000, accessCode: "synthetic-one-time-access-code" }));
-    await renew("synthetic-b");
+    f.overrides.set("POST login", () => ({ ...session("synthetic-b"), accessCode: "fixture-legacy-code" }));
+    await button(dom.root, "My access").click(); expect(dom.body.textContent).toContain("Username: synthetic-a");
+    await button(dom.body, "Sign in again").click();
+    const form = authForm("login"); expect(control(form, "username").value).toBe("synthetic-a");
+    expect(form.querySelector('input[name="code"]')).toBeNull(); expect(dom.body.textContent).not.toContain("Create account");
+    await signIn("synthetic-b", form.closest("dialog")!);
     expect(dom.root.querySelector(".identity")!.textContent).toBe("User A"); expect(source().value).toBe(alpha().content);
-    expect(dom.body.querySelectorAll("input.secret").map(n => n.value)).toEqual(["synthetic-one-time-access-code"]);
-    expect(f.calls.filter(r => r.path === "logout").at(-1)!.session).toBe("invitation-session-b-fixture");
+    expect(dom.body.querySelectorAll("input.secret")).toEqual([]); expect(dom.document.downloads).toEqual([]); expect(secretValues(form)).toEqual([""]);
+    expectSessionRelease(f.calls.filter(r => r.path === "logout").at(-1)!, "session-b-fixture");
+    expect(f.calls.filter(r => r.path === "login").at(-1)!.session).toBeUndefined();
   });
   test("old pending GET cannot commit across same-user renewal, even if fetch ignores abort", async () => {
     const f = appFixture(); await signIn(); await button(dom.root, "Alpha").click();
@@ -213,6 +336,22 @@ describe("UI-05 indexed paths and saved connections", () => {
 });
 
 describe("UI-06 local sign-out and late responses", () => {
+  test("an in-flight renewal cannot cancel sign-out or replace the session being signed out", async () => {
+    const f = appFixture(); await signIn(); await button(dom.root, "Alpha").click(); await button(dom.root, "My access").click();
+    const account = dom.body.querySelector("dialog")!, login = deferred<any>(), logout = deferred<any>();
+    f.overrides.set("POST login", () => login.promise);
+    f.overrides.set("POST logout", r => r.session === "session-a-fixture" ? logout.promise : { ok: true });
+    await button(account, "Sign in again").click(); const form = authForm("login"); fill(form, { password: fixturePassword });
+    const renewing = form.emit("submit"); await flush();
+    const signingOut = button(account, "Sign out").click(); await flush();
+    login.resolve({ ...session(), token: "renewed-session-fixture" }); await renewing;
+    expect(secretValues(form)).toEqual([""]); expect(f.calls.filter(r => r.path === "logout").map(r => r.session)).toEqual(["session-a-fixture", "renewed-session-fixture"]);
+    expectSessionRelease(f.calls.filter(r => r.path === "logout")[1], "renewed-session-fixture");
+    expect(f.calls.filter(r => r.path === "vaults")).toHaveLength(1);
+    logout.resolve({ ok: true }); await signingOut;
+    expect(dom.body.querySelector("dialog")).toBeNull(); expect(authForm("login")).not.toBeNull(); expect(source()).toBeNull();
+  });
+
   for (const failure of ["offline", "expired"]) test("logout clears local private state in finally: " + failure, async () => {
     const f = appFixture(); await signIn(); await button(dom.root, "Alpha").click();
     const previousSource = source(), previousSelect = dom.root.querySelector(".vault-select")!, previousTree = dom.root.querySelector(".note-tree")!, previousIdentity = dom.root.querySelector(".identity")!;
@@ -243,8 +382,41 @@ describe("UI-06 local sign-out and late responses", () => {
 });
 
 describe("UI-07 invitation pages", () => {
+  test("owner sees setup, reset, active and revoked accounts and generates purpose-specific invitations", async () => {
+    const users = [
+      { id: "legacy", label: "Legacy member", username: null, needsSetup: true, disabled: false },
+      { id: "active", label: "Active member", username: "active-member", needsSetup: false, disabled: false },
+      { id: "reset", label: "Reset member", username: "reset-member", needsSetup: true, disabled: false },
+      { id: "revoked", label: "Revoked member", username: "revoked-member", needsSetup: true, disabled: true },
+    ];
+    const invites: any[] = [], created: any[] = [];
+    const api = async (path: string, body?: any, method?: string) => {
+      if (path === "admin/invites" && method === "POST") {
+        created.push(body);
+        const invite = { ...body, id: "invite-" + created.length, purpose: body.userId === "legacy" ? "signup" : "reset", expiresAt: 30000000 };
+        invites.push(invite); return { ...invite, code: fixtureCode };
+      }
+      return path === "admin/client-url" ? { url: null } : { vaults: [{ id: "v", name: "Fixture vault" }], users, memberships: [], invites };
+    };
+    administer(api, async () => {}); await flush(); await button(dom.body, "Members").click();
+    const members = dom.body.querySelectorAll(".member-card");
+    expect(members.map(card => card.querySelector(".pill")!.textContent)).toEqual(["Account setup required", "Active", "Password reset required", "Revoked"]);
+    expect(members.map(card => card.querySelector(".admin-row p")!.textContent)).toEqual(["Username: —", "Username: active-member", "Username: reset-member", "Username: revoked-member"]);
+    await button(dom.body, "Invitations").click(); const options = dom.body.querySelectorAll(".invite-form select")[0].children;
+    expect(options.map(o => o.textContent)).toEqual(["Account creation · New member", "Account creation · Legacy member", "Password reset · Active member (active-member)", "Password reset · Reset member (reset-member)"]);
+    for (const [id, purpose] of [["legacy", "Account creation"], ["active", "Password reset"]]) {
+      const form = dom.body.querySelector(".invite-form")!, recipient = form.querySelector("select")!;
+      recipient.value = id; await recipient.emit("change"); await form.emit("submit");
+      const invitation = dom.body.querySelectorAll("dialog").at(-1)!;
+      expect(invitation.querySelector("h2")!.textContent).toBe(purpose); expect(invitation.querySelector("input.secret")!.value).toBe(fixtureCode);
+      await button(invitation, "Done").click(); expect(dom.body.querySelectorAll("input.secret")).toEqual([]);
+    }
+    expect(created).toEqual([{ userId: "legacy", label: "Legacy member", role: "reader", vaultId: "v" }, { userId: "active", label: "Active member", role: "reader", vaultId: "v" }]);
+    expect(dom.body.querySelectorAll(".invite-list p").map(row => row.textContent.split(" · ")[0])).toEqual(["Account creation", "Password reset"]);
+  });
+
   test("every one of 500 mixed-status invitations is reachable, including the last page", async () => {
-    const invites = Array.from({ length: 500 }, (_, i) => ({ id: "i" + i, userId: "u" + i, label: "Invitation " + i, vaultId: "v", role: "reader", expiresAt: 30000000, usedAt: i % 3 === 0 ? 1 : null, revoked: i % 3 === 1 }));
+    const invites = Array.from({ length: 500 }, (_, i) => ({ id: "i" + i, userId: "u" + i, label: "Invitation " + i, vaultId: "v", role: "reader", purpose: i % 2 ? "reset" : "signup", expiresAt: 30000000, usedAt: i % 3 === 0 ? 1 : null, revoked: i % 3 === 1 }));
     const api = async (path: string) => path === "admin/client-url" ? { url: null } : { vaults: [{ id: "v", name: "Fixture vault" }], users: [], memberships: [], invites };
     administer(api, async () => {}); await flush(); await button(dom.body, "Invitations").click();
     const seen: string[] = [];
@@ -252,7 +424,7 @@ describe("UI-07 invitation pages", () => {
     expect(seen).toEqual(invites.map(i => i.label)); expect(button(dom.body, "Previous").disabled).toBe(false);
   });
   test("the 61st invitation can be revoked and the last page clamps after deletion", async () => {
-    let invites = Array.from({ length: 61 }, (_, i) => ({ id: "i" + i, userId: "u" + i, label: "Invitation " + i, vaultId: "v", role: "reader", expiresAt: 30000000, usedAt: null, revoked: false })); const removed: string[] = [];
+    let invites = Array.from({ length: 61 }, (_, i) => ({ id: "i" + i, userId: "u" + i, label: "Invitation " + i, vaultId: "v", role: "reader", purpose: "signup", expiresAt: 30000000, usedAt: null, revoked: false })); const removed: string[] = [];
     const api = async (path: string, _body?: unknown, method?: string) => {
       if (method === "DELETE") { removed.push(path); invites = invites.filter(i => "admin/invites/" + i.id !== path); return { ok: true } }
       return path === "admin/client-url" ? { url: null } : { vaults: [{ id: "v", name: "Fixture vault" }], users: [], memberships: [], invites };

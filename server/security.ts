@@ -13,16 +13,38 @@ export function fail(status: number, code: string): never { throw new ApiError(s
 export const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 export const hash = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 export const newId = () => randomBytes(16).toString("hex");
-export const secret = (kind: "invite" | "access" | "session") => `ln-${kind}-${randomBytes(32).toString("hex")}`;
+export const secret = (kind: "invite" | "session") => `ln-${kind}-${randomBytes(32).toString("hex")}`;
 export function matches(value: string | null, expected: string): boolean {
   return value !== null && timingSafeEqual(Buffer.from(hash(value), "hex"), Buffer.from(hash(expected), "hex"));
 }
-export const validCode = (code: string) => /^ln-(invite|access)-[a-f0-9]{64}$/.test(code);
+export const validCode = (code: string) => /^ln-invite-[a-f0-9]{64}$/.test(code);
 export const validSession = (token: string) => /^ln-session-[a-f0-9]{64}$/.test(token);
 
 function wellFormed(text: string): boolean {
-  return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(text);
+  return text.isWellFormed();
 }
+export function normalizedUsername(value: unknown): string | null {
+  const name = typeof value === "string" ? value.trim() : "";
+  return /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,39}$/.test(name) ? name.toLowerCase() : null;
+}
+export function validPassword(value: unknown): value is string {
+  if (typeof value !== "string" || value.length < 12 || value.length > 512 || !wellFormed(value) || bytes(value) > 1024) return false;
+  const length = [...value].length;
+  return length >= 12 && length <= 256;
+}
+
+const ARGON2 = { algorithm: "argon2id", memoryCost: 65536, timeCost: 3 } as const;
+// Hash of discarded random bytes, never an account credential. Keep the same cost as real hashes.
+const DUMMY_HASH = "$argon2id$v=19$m=65536,t=3,p=1$EPpsbIKdtOXFGcbZXANr0kkVm9J43i7YEybn62jN0a0$d3KFRrb5IEZgfgl0LN9QFeUwjXeuHdQHKMZ/6reye1Q";
+let passwordJobs = 0;
+async function passwordJob<T>(work: () => Promise<T>): Promise<T> {
+  if (passwordJobs >= 2) fail(429, "rate_limited");
+  passwordJobs++;
+  try { return await work(); } finally { passwordJobs--; }
+}
+export const hashPassword = (password: string) => passwordJob(() => Bun.password.hash(password, ARGON2));
+export const verifyPassword = (password: string, encoded: string | null) =>
+  passwordJob(() => Bun.password.verify(password, encoded ?? DUMMY_HASH, "argon2id"));
 export function identifier(value: unknown): string {
   if (typeof value !== "string" || !/^[a-f0-9]{32}$/.test(value)) fail(400, "invalid_id");
   return value;

@@ -1507,6 +1507,20 @@ function input(value = "", placeholder = "") {
   i.placeholder = placeholder;
   return i;
 }
+function credentialInput(name, autocomplete) {
+  const i = input();
+  i.name = name;
+  i.type = autocomplete === "username" ? "text" : "password";
+  i.required = true;
+  i.autocomplete = autocomplete;
+  i.spellcheck = false;
+  i.setAttribute("autocapitalize", "none");
+  return i;
+}
+function clearPasswords(host) {
+  for (const input of host.querySelectorAll('input[type="password"]'))
+    input.value = "";
+}
 function select(items, value) {
   const s = el("select");
   for (const item of items) {
@@ -1520,7 +1534,7 @@ function select(items, value) {
 }
 var messages = {
   conflict: ["Cette note a changé ailleurs. Ton brouillon est conservé. Compare l’historique ou télécharge-le avant de recharger.", "This note changed elsewhere. Your draft is preserved. Compare history or download it before reloading."],
-  unauthorized: ["Session expirée ou code invalide. Reconnecte-toi; ton brouillon reste dans cette page.", "Session expired or invalid code. Sign in again; your draft stays on this page."],
+  unauthorized: ["Session expirée ou accès révoqué. Reconnecte-toi; ton brouillon reste dans cette page.", "Session expired or access revoked. Sign in again; your draft stays on this page."],
   forbidden: ["Tu n’as plus les droits pour cette action.", "You no longer have permission for this action."],
   quota_exceeded: ["Limite du coffre atteinte. Exporte son contenu avant de le réorganiser.", "Vault capacity reached. Export its content before reorganizing."],
   rate_limited: ["Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later."],
@@ -1569,6 +1583,7 @@ function dialog(title, build) {
     if (closed)
       return;
     closed = true;
+    clearPasswords(body);
     d.close();
     d.remove();
     if (previous?.isConnected)
@@ -1621,7 +1636,7 @@ function download(blob, filename) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-function secretBox(body, code, label) {
+function invitationCodeBox(body, code, label) {
   body.append(el("p", "", label));
   const c = input(code);
   c.readOnly = true;
@@ -1639,7 +1654,7 @@ function secretBox(body, code, label) {
       notice(tx("Sélectionné : utilise Ctrl+C.", "Selected: use Ctrl+C."));
     }
   }), btn(tx("Télécharger le code", "Download code"), () => download(new Blob([code + `
-`], { type: "text/plain" }), "linked-notes-access.txt")));
+`], { type: "text/plain" }), "linked-notes-invitation.txt")));
 }
 
 // server/markdown.ts
@@ -2180,6 +2195,7 @@ class Editor {
 }
 
 // server/admin.ts
+var invitationPurpose = (purpose) => purpose === "reset" ? tx("Réinitialisation du mot de passe", "Password reset") : tx("Création de compte", "Account creation");
 function administer(api, changed) {
   dialog(tx("Coffres et accès", "Vaults and access"), (body) => {
     const intro = el("p", "muted", tx("Tu es propriétaire de cette installation. Les clients voient uniquement les coffres qui leur sont attribués.", "You own this installation. Clients only see vaults explicitly assigned to them."));
@@ -2249,8 +2265,9 @@ function administer(api, changed) {
           content.append(el("p", "empty", tx("Invite un premier membre depuis l’onglet Invitations.", "Invite your first member from the Invitations tab.")));
         for (const user of state.users) {
           const card = el("section", "member-card"), head = el("div", "admin-row"), identity = el("div");
-          identity.append(el("strong", "", user.label), el("span", user.disabled ? "pill danger-text" : "pill", user.disabled ? tx("Révoqué", "Revoked") : tx("Actif / invité", "Active / invited")));
-          head.append(identity, btn(user.disabled ? tx("Réactiver", "Re-enable") : tx("Révoquer", "Revoke"), () => confirmAction(user.disabled ? tx("Réactiver ce membre ?", "Re-enable this member?") : tx("Révoquer tous ses accès ?", "Revoke all their access?"), user.disabled ? tx("Il faudra lui créer une nouvelle invitation de récupération.", "A new recovery invitation will be required.") : tx("Sessions, codes et invitations en attente seront invalidés immédiatement.", "Sessions, codes and pending invitations will be invalidated immediately."), async () => {
+          const setup = user.username ? tx("Réinitialisation requise", "Password reset required") : tx("Compte à configurer", "Account setup required");
+          identity.append(el("strong", "", user.label), el("span", user.disabled ? "pill danger-text" : "pill", user.disabled ? tx("Révoqué", "Revoked") : user.needsSetup ? setup : tx("Actif", "Active")), el("p", "muted", tx("Nom d’utilisateur : ", "Username: ") + (user.username ?? "—")));
+          head.append(identity, btn(user.disabled ? tx("Réactiver", "Re-enable") : tx("Révoquer", "Revoke"), () => confirmAction(user.disabled ? tx("Réactiver ce membre ?", "Re-enable this member?") : tx("Révoquer tous ses accès ?", "Revoke all their access?"), user.disabled ? tx("Une nouvelle invitation sera nécessaire : ", "A new invitation will be required: ") + invitationPurpose(user.username ? "reset" : "signup") : tx("Les sessions et les invitations en attente seront invalidées. Le nom d’utilisateur restera réservé.", "Sessions and pending invitations will be invalidated. The username stays reserved."), async () => {
             await api("admin/users/" + user.id, { disabled: !user.disabled }, "PATCH");
             await changed();
             await render();
@@ -2285,7 +2302,7 @@ function administer(api, changed) {
           content.append(card);
         }
       } else {
-        content.append(el("p", "muted", tx("Invitation à usage unique, valide 24 h. Après la première connexion, le membre reçoit son code personnel. Ne partage jamais les codes dans un lien.", "Single-use invitation, valid for 24 hours. After first sign-in, the member receives a personal access code. Never put codes in a URL.")));
+        content.append(el("p", "muted", tx("Les codes à usage unique, valides 24 h, servent uniquement à créer un compte ou à réinitialiser son mot de passe. Ne partage jamais un code dans un lien. Réactive d’abord les membres révoqués.", "Single-use codes are valid for 24 hours and are only for account creation or password reset. Never share a code in a URL. Re-enable revoked members first.")));
         const sharing = el("div", "sharing-help");
         sharing.append(el("p", "", tx("Portail client : Config → Endpoints → Linked Notes. Ouvre l’URL publique suivie de /client/. Le lien ne contient aucun code.", "Client portal: Config → Endpoints → Linked Notes. Open the public URL followed by /client/. The link contains no code.")));
         api("admin/client-url").then((data) => {
@@ -2307,7 +2324,7 @@ function administer(api, changed) {
         const form = el("form", "invite-form"), label = input("", tx("Nom ou pseudonyme", "Name or nickname"));
         label.required = true;
         label.maxLength = 120;
-        const existing = select([{ value: "", label: tx("Nouveau membre", "New member") }, ...state.users.filter((u) => !u.disabled).map((u) => ({ value: u.id, label: tx("Récupération : ", "Recovery: ") + u.label }))]);
+        const existing = select([{ value: "", label: invitationPurpose("signup") + " · " + tx("Nouveau membre", "New member") }, ...state.users.filter((u) => !u.disabled).map((u) => ({ value: u.id, label: invitationPurpose(u.username ? "reset" : "signup") + " · " + u.label + (u.username ? ` (${u.username})` : "") }))]);
         existing.onchange = () => {
           label.value = existing.value ? userName(existing.value) : "";
           label.readOnly = !!existing.value;
@@ -2318,19 +2335,31 @@ function administer(api, changed) {
         form.append(field(tx("Destinataire", "Recipient"), existing), field(tx("Nom du membre", "Member name"), label), field(tx("Coffre", "Vault"), vault), field(tx("Droit", "Permission"), role), submit);
         form.onsubmit = async (e) => {
           e.preventDefault();
+          if (submit.disabled || request !== epoch || !form.isConnected)
+            return;
           submit.disabled = true;
+          setDialogBusy(body, true);
+          for (const b of Object.values(tabButtons))
+            b.disabled = true;
           try {
             const invite = await api("admin/invites", { label: label.value.trim(), vaultId: vault.value, role: role.value, ...existing.value ? { userId: existing.value } : {} }, "POST");
-            dialog(tx("Invitation prête", "Invitation ready"), (box, close) => {
-              secretBox(box, invite.code, tx("Envoie ce code au destinataire par un canal privé. Expiration : ", "Send this code privately to its recipient. Expires: ") + new Date(invite.expiresAt).toLocaleString());
+            if (!body.isConnected)
+              return;
+            dialog(invitationPurpose(invite.purpose), (box, close) => {
+              invitationCodeBox(box, invite.code, tx("Envoie ce code au destinataire par un canal privé. Expiration : ", "Send this code privately to its recipient. Expires: ") + new Date(invite.expiresAt).toLocaleString());
               box.append(btn(tx("Terminé", "Done"), close, "primary"));
             });
             await changed();
-            await render();
+            if (request === epoch && body.isConnected)
+              await render();
           } catch (e) {
-            notice(errorText(e), true);
+            if (body.isConnected)
+              notice(errorText(e), true);
           } finally {
+            setDialogBusy(body, false);
             submit.disabled = false;
+            for (const b of Object.values(tabButtons))
+              b.disabled = false;
           }
         };
         content.append(form);
@@ -2352,7 +2381,7 @@ function administer(api, changed) {
         pager.append(previous, count, next);
         for (const invite of state.invites.slice(invitePage * pageSize, (invitePage + 1) * pageSize)) {
           const row = el("div", "admin-row"), text = el("div");
-          text.append(el("strong", "", invite.label || userName(invite.userId)), el("p", "muted", `${vaultName(invite.vaultId)} · ${invite.role === "editor" ? tx("Édition", "Edit") : tx("Lecture", "Read")} · ${invite.usedAt ? tx("Utilisée", "Used") : invite.revoked ? tx("Révoquée", "Revoked") : new Date(invite.expiresAt).toLocaleString()}`));
+          text.append(el("strong", "", invite.label || userName(invite.userId)), el("p", "muted", `${invitationPurpose(invite.purpose)} · ${vaultName(invite.vaultId)} · ${invite.role === "editor" ? tx("Édition", "Edit") : tx("Lecture", "Read")} · ${invite.usedAt ? tx("Utilisée", "Used") : invite.revoked ? tx("Révoquée", "Revoked") : new Date(invite.expiresAt).toLocaleString()}`));
           row.append(text);
           if (!invite.usedAt && !invite.revoked)
             row.append(btn(tx("Annuler", "Cancel"), async () => {
@@ -2438,91 +2467,218 @@ function graphView(notes, open) {
 }
 
 // server/login.ts
-function loginView(api, success, options = {}) {
-  const wrap = el("main", "login-wrap");
-  wrap.id = "main";
-  const card = el("section", "login-card");
-  card.append(el("div", "brand-mark", "⌘"), el("p", "eyebrow", "LINKED NOTES"), el("h1", "", tx("Tes idées, bien entourées.", "Your ideas, connected.")), el("p", "muted", tx("Un espace privé pour écrire, relier et partager tes connaissances.", "A private space to write, connect and share what you know.")));
-  const form = el("form"), code = input("", tx("Code d’invitation ou code d’accès", "Invitation or access code"));
-  code.required = true;
-  code.type = "password";
-  code.autocomplete = "off";
-  code.spellcheck = false;
-  code.maxLength = 160;
-  form.append(field(tx("Ton code privé", "Your private code"), code));
-  const submit = el("button", "primary full", tx("Entrer dans mon espace", "Open my workspace"));
+var usernameLabel = () => tx("Nom d’utilisateur", "Username");
+var passwordRule = () => tx("Le mot de passe doit contenir de 12 à 256 caractères Unicode valides. Les espaces sont conservés.", "Use 12 to 256 valid Unicode characters for your password. Spaces are kept exactly as entered.");
+var usernameRule = () => tx("Utilise de 3 à 40 caractères : commence par une lettre (a–z) ou un chiffre; les points, tirets et traits de soulignement sont permis ensuite.", "Use 3 to 40 characters: start with a letter (a–z) or digit; dots, hyphens and underscores are allowed after that.");
+function passwordPair(form, label, name = "newPassword") {
+  const password = credentialInput(name, "new-password"), confirmation = credentialInput("confirmPassword", "new-password");
+  const help = el("p", "fineprint", passwordRule());
+  help.id = "password-help-" + crypto.randomUUID();
+  password.setAttribute("aria-describedby", help.id);
+  form.append(field(label, password), help, field(tx("Confirmer le mot de passe", "Confirm password"), confirmation));
+  const validate = (reject) => {
+    const count = password.value.length <= 512 ? [...password.value].length : 257;
+    if (count < 12 || count > 256 || /[\uD800-\uDFFF]/u.test(password.value))
+      return reject(password, passwordRule());
+    if (password.value !== confirmation.value)
+      return reject(confirmation, tx("Les mots de passe ne correspondent pas.", "Passwords do not match."));
+    return true;
+  };
+  return { password, validate };
+}
+function credentialForm(form, label, valid, validate, send, accept, failure, retry, navigation = []) {
+  form.method = "post";
+  const submit = el("button", "primary full", label);
   submit.type = "submit";
   const error = el("p", "form-error");
   error.setAttribute("role", "alert");
+  const controls = [...form.querySelectorAll("input"), submit, ...navigation];
   form.append(submit, error);
-  card.append(form, el("p", "fineprint", tx("Première visite ? Utilise l’invitation de ton administrateur. Aucun compte public à créer. Ton code d’accès reste un secret.", "First visit? Use your administrator’s invitation. No public registration. Keep your access code private.")));
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (submit.disabled || !wrap.isConnected)
+    if (submit.disabled || !form.isConnected || !valid())
       return;
-    submit.disabled = code.disabled = true;
-    setDialogBusy(wrap, true);
     error.textContent = "";
+    if (!validate((control, message) => {
+      error.textContent = message;
+      control.focus();
+      return false;
+    }))
+      return;
+    for (const control of controls)
+      control.disabled = true;
+    form.setAttribute("aria-busy", "true");
+    setDialogBusy(form, true);
+    let failed = false;
     try {
-      const data = await api("login", { code: code.value.trim() }, "POST");
-      code.value = "";
-      if (!wrap.isConnected) {
-        await options.release?.(data.token);
-        return;
-      }
-      const mismatch = !!options.expectedUserId && data.user.id !== options.expectedUserId;
-      if (mismatch)
-        await options.release?.(data.token);
-      else {
-        setDialogBusy(wrap, false);
-        await success(data.token, data.user, data.expiresAt);
-      }
-      if (data.accessCode)
-        dialog(tx("Garde ton code d’accès", "Keep your access code"), (body, close) => {
-          secretBox(body, data.accessCode, tx("Ton invitation est utilisée. Ce nouveau code privé sert aux prochaines connexions. Il ne sera plus affiché.", "Your invitation has been used. This new private code is for future sign-ins. It will not be shown again."));
-          body.append(btn(tx("J’ai conservé mon code", "I saved my code"), close, "primary"));
-        });
-      if (mismatch)
-        error.textContent = tx("Ce code appartient à un autre compte. Ton espace n’a pas changé. Déconnecte-toi avant de changer de compte.", "This code belongs to a different account. Your workspace has not changed. Sign out before switching accounts.");
+      const data = await send();
+      clearPasswords(form);
+      await accept(data);
     } catch (e) {
-      if (superseded(e) || !wrap.isConnected)
-        return;
-      error.textContent = e instanceof Error && e.message === "rate_limited" ? tx("Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later.") : tx("Code invalide, expiré ou révoqué. Demande une nouvelle invitation à l’administrateur.", "Invalid, expired or revoked code. Ask your administrator for a new invitation.");
-      code.focus();
+      if (!superseded(e) && form.isConnected && valid()) {
+        error.textContent = failure(e instanceof Error ? e.message : "");
+        failed = true;
+      }
     } finally {
-      submit.disabled = code.disabled = false;
-      setDialogBusy(wrap, false);
+      clearPasswords(form);
+      form.setAttribute("aria-busy", "false");
+      setDialogBusy(form, false);
+      for (const control of controls)
+        control.disabled = false;
+      if (failed && form.isConnected && valid())
+        retry.focus();
     }
   };
-  wrap.append(card, el("p", "login-footer", tx("Markdown ouvert. Liens vivants. Accès maîtrisés.", "Open Markdown. Living links. Controlled access.")));
+}
+var titles = {
+  login: () => tx("Connexion", "Sign in"),
+  register: () => tx("Créer mon compte", "Create account"),
+  "reset-password": () => tx("Réinitialiser mon mot de passe", "Reset password")
+};
+var genericFailure = () => tx("Impossible de terminer cette demande. Réessaie plus tard.", "Could not complete this request. Try again later.");
+function authFailure(mode, code) {
+  if (code === "rate_limited")
+    return tx("Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later.");
+  if (code === "invalid_password" && mode !== "login")
+    return passwordRule();
+  if (code === "invalid_username" && mode !== "login" && mode !== "change")
+    return usernameRule();
+  if (code === "username_unavailable" && mode === "register")
+    return tx("Ce nom d’utilisateur est indisponible. Choisis-en un autre; ton invitation reste valide.", "That username is unavailable. Choose another; your invitation is still usable.");
+  if (code === "unauthorized" || code === "invalid_code") {
+    if (mode === "login")
+      return tx("Nom d’utilisateur ou mot de passe incorrect.", "Incorrect username or password.");
+    if (mode === "change")
+      return tx("Mot de passe actuel incorrect ou session expirée. Si nécessaire, reconnecte-toi depuis « Mon accès ».", "Incorrect current password or expired session. If needed, sign in again from My access.");
+    return tx("Ce code ou ces renseignements n’ont pas été acceptés. Vérifie le formulaire ou demande un nouveau code à ton administrateur.", "The code or details were not accepted. Check the form or ask your administrator for a new code.");
+  }
+  return genericFailure();
+}
+function loginView(api, success, options) {
+  const wrap = el(options.renew ? "section" : "main", "login-wrap");
+  if (!options.renew)
+    wrap.id = "main";
+  const card = el("section", "login-card"), heading = el(options.renew ? "h3" : "h1"), panel = el("div");
+  if (!options.renew)
+    card.append(el("div", "brand-mark", "⌘"), el("p", "eyebrow", "LINKED NOTES"));
+  card.append(heading, panel);
+  wrap.append(card);
+  if (!options.renew)
+    wrap.append(el("p", "login-footer", tx("Markdown ouvert. Liens vivants. Accès maîtrisés.", "Open Markdown. Living links. Controlled access.")));
+  const valid = options.valid ?? (() => true);
+  const render = (mode, focus = false) => {
+    clearPasswords(panel);
+    heading.textContent = titles[mode]();
+    const form = el("form"), username = credentialInput("username", "username");
+    username.value = options.renew?.username ?? "";
+    form.setAttribute("data-auth-mode", mode === "reset-password" ? "reset" : mode);
+    const code = mode === "login" ? null : credentialInput("code", "one-time-code");
+    if (code) {
+      code.maxLength = 160;
+      form.append(field(mode === "register" ? tx("Code d’invitation", "Invitation code") : tx("Code de récupération", "Recovery code"), code));
+    }
+    form.append(field(usernameLabel(), username));
+    const current = mode === "login" ? credentialInput("password", "current-password") : null;
+    if (current)
+      form.append(field(tx("Mot de passe", "Password"), current));
+    const pair = current ? null : passwordPair(form, tx("Nouveau mot de passe", "New password"), "password");
+    const intro = mode === "register" ? tx("Utilise l’invitation à usage unique de ton administrateur, puis choisis ton nom d’utilisateur et ton mot de passe.", "Use your administrator’s single-use invitation, then choose your username and password.") : mode === "reset-password" ? tx("Demande un code de récupération à usage unique à ton administrateur. Utilise le nom d’utilisateur de ton compte.", "Ask your administrator for a single-use recovery code. Use your existing username.") : options.renew ? tx("Reconnecte-toi avec le même compte pour garder ton brouillon.", "Sign in with the same account to keep your draft.") : tx("Entre dans ton espace privé de notes.", "Open your private notes workspace.");
+    const nav = el("nav", "actions");
+    nav.setAttribute("aria-label", tx("Options de connexion", "Sign-in options"));
+    const other = Object.keys(titles).filter((m) => m !== mode && !options.renew);
+    const links = other.map((m) => btn(titles[m](), () => {
+      if (form.isConnected && valid())
+        render(m, true);
+    }));
+    nav.append(...links);
+    credentialForm(form, titles[mode](), valid, (reject) => {
+      if (code && !code.value.trim())
+        return reject(code, tx("Saisis ton code à usage unique.", "Enter your single-use code."));
+      if (code && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,39}$/.test(username.value.trim()))
+        return reject(username, usernameRule());
+      if (pair)
+        return pair.validate(reject);
+      const invalid = !username.value.trim() ? username : !current.value ? current : null;
+      return !invalid || reject(invalid, authFailure("login", "unauthorized"));
+    }, () => api(mode, { username: username.value.trim(), password: (current ?? pair.password).value, ...code ? { code: code.value.trim() } : {} }, "POST"), (data) => {
+      const { token, user, expiresAt } = data ?? {};
+      if (!form.isConnected || !valid()) {
+        if (typeof token === "string")
+          options.release(token);
+        return;
+      }
+      if (typeof token !== "string" || !token || typeof user?.id !== "string" || typeof user.label !== "string" || typeof user.username !== "string" || !Number.isFinite(expiresAt)) {
+        if (typeof token === "string")
+          options.release(token);
+        throw new Error("invalid_response");
+      }
+      if (options.renew && user.id !== options.renew.id) {
+        options.release(token);
+        throw new Error("different_account");
+      }
+      return success(token, { id: user.id, label: user.label, username: user.username }, expiresAt);
+    }, (error) => error === "different_account" ? tx("C’est un autre compte. Ton espace et ton brouillon n’ont pas changé. Déconnecte-toi avant de changer de compte.", "That is a different account. Your workspace and draft have not changed. Sign out before switching accounts.") : authFailure(mode, error), code ?? current, links);
+    panel.replaceChildren(el("p", "muted", intro), form, nav);
+    if (focus)
+      (code ?? username).focus();
+  };
+  render("login");
   return wrap;
+}
+function changePasswordForm(body, close, api, usernameValue, valid) {
+  const form = el("form"), username = credentialInput("username", "username");
+  form.setAttribute("data-auth-mode", "change-password");
+  username.value = usernameValue;
+  username.readOnly = true;
+  const current = credentialInput("currentPassword", "current-password");
+  form.append(field(usernameLabel(), username), field(tx("Mot de passe actuel", "Current password"), current));
+  const pair = passwordPair(form, tx("Nouveau mot de passe", "New password"));
+  credentialForm(form, tx("Enregistrer le mot de passe", "Save password"), valid, (reject) => (current.value ? true : reject(current, tx("Saisis ton mot de passe actuel.", "Enter your current password."))) && pair.validate(reject), () => api("change-password", { currentPassword: current.value, newPassword: pair.password.value }, "POST"), (data) => {
+    if (!form.isConnected || !valid())
+      return;
+    if (data?.ok !== true)
+      throw new Error("invalid_response");
+    setDialogBusy(form, false);
+    close();
+    notice(tx("Mot de passe modifié. Tes autres sessions ont été fermées.", "Password changed. Your other sessions were signed out."));
+  }, (error) => authFailure("change", error), current);
+  body.append(el("p", "muted", tx("Ta session actuelle reste ouverte. Les autres sessions et invitations en attente de ce compte seront invalidées.", "Your current session stays open. Other sessions and pending invitations for this account will be invalidated.")), form);
 }
 
 // server/app.ts
 function startApp(root, client = /\/client\/?$/.test(location.pathname)) {
   const prefix = client ? "../client-api/" : "api/";
   let token = "", user = null, expiresAt = 0;
-  let authEpoch = 0, disposed = false;
+  let authEpoch = 0, disposed = false, signingOut = false;
   const pending = new Set;
   const alive = (auth) => !disposed && auth === authEpoch;
+  function releaseSession(credential) {
+    if (!credential || credential === token)
+      return;
+    fetch(prefix + "logout", { method: "POST", headers: { "x-linked-notes-session": credential, "content-type": "application/json" }, body: JSON.stringify({}), cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {});
+  }
   async function request(path, body, method = body === undefined ? "GET" : "POST", credential = token) {
     const auth = authEpoch;
     if (!alive(auth))
       throw new Error("superseded");
+    const createsSession = path === "login" || path === "register" || path === "reset-password";
     const controller = new AbortController;
     pending.add(controller);
     const headers = {};
     if (body !== undefined)
       headers["content-type"] = "application/json";
-    if (credential)
+    if (credential && !createsSession)
       headers["x-linked-notes-session"] = credential;
     try {
-      const response = await fetch(prefix + path, { method, headers, ...body === undefined ? {} : { body: JSON.stringify(body) }, cache: "no-store", credentials: "omit", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) });
+      const response = await fetch(prefix + path, { method, headers, ...body === undefined ? {} : { body: JSON.stringify(body) }, cache: "no-store", credentials: "omit", ...createsSession || path === "change-password" ? { redirect: "error" } : {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) });
       const data = await response.json().catch(() => ({ error: "invalid_response" }));
-      if (!alive(auth))
+      if (!alive(auth)) {
+        if (createsSession && response.ok && typeof data?.token === "string")
+          releaseSession(data.token);
         throw new Error("superseded");
+      }
       if (!response.ok)
-        throw new Error(data.error || (response.status === 401 ? "unauthorized" : "request_failed"));
+        throw new Error(data?.error || (response.status === 401 ? "unauthorized" : response.status === 429 ? "rate_limited" : "request_failed"));
       return data;
     } catch (e) {
       if (!alive(auth))
@@ -2533,11 +2689,6 @@ function startApp(root, client = /\/client\/?$/.test(location.pathname)) {
     }
   }
   const api = (path, body, method) => request(path, body, method);
-  const releaseSession = async (credential) => {
-    try {
-      await request("logout", {}, "POST", credential);
-    } catch {}
-  };
   let vaults = [], current = null, notes = [], index = [];
   let filter = "notes", query = "", view = "editor", epoch = 0, noteEpoch = 0;
   let tree = el("div"), main = el("main"), editor, vaultSelect = el("select"), info = el("span");
@@ -2891,47 +3042,57 @@ function startApp(root, client = /\/client\/?$/.test(location.pathname)) {
     });
   }
   function account() {
-    const auth = authEpoch, expectedUserId = user?.id;
+    const auth = authEpoch, identity = user;
+    if (!identity || signingOut)
+      return;
+    const valid = () => alive(auth) && user?.id === identity.id && !signingOut;
     dialog(tx("Mon accès", "My access"), (body, close) => {
-      body.append(el("p", "", (user?.label || "") + " · " + tx("Session jusqu’à ", "Session until ") + new Date(expiresAt).toLocaleString()), el("p", "muted", tx("La session reste uniquement dans cette page. Un rechargement demande ton code d’accès; les brouillons non enregistrés ne sont pas conservés.", "The session lives only in this page. Reloading requires your access code; unsaved drafts are not persisted.")));
-      body.append(btn(tx("Me reconnecter", "Sign in again"), () => dialog(tx("Renouveler ma session", "Renew my session"), (box, done) => {
-        box.append(loginView(api, async (next, identity, until) => {
-          if (!alive(auth) || user?.id !== expectedUserId)
-            throw new Error("superseded");
-          invalidateAuth();
-          token = next;
-          user = identity;
-          expiresAt = until;
-          info.textContent = identity.label;
-          if (current)
-            current.role = "reader";
-          editor.setRole("reader");
-          dismissDialogs();
-          const renewed = authEpoch;
-          try {
-            await refresh();
-            if (alive(renewed))
-              notice(tx("Session renouvelée. Brouillon conservé.", "Session renewed. Draft preserved."));
-          } catch (e) {
-            if (alive(renewed))
-              report(e);
-          }
-        }, { expectedUserId, release: releaseSession }));
-      })), btn(tx("Renouveler mon code", "Rotate my access code"), () => confirmAction(tx("Changer ton code d’accès ?", "Change your access code?"), tx("L’ancien code et tes autres sessions seront invalidés. Garde le nouveau code en lieu sûr.", "Your previous code and other sessions will be invalidated. Keep the new code safe."), async () => {
-        const data = await api("rotate-code", {}, "POST");
-        dialog(tx("Ton nouveau code", "Your new code"), (b) => secretBox(b, data.accessCode, tx("Conserve-le. Il ne sera plus affiché.", "Save it. It will not be shown again.")));
-      })), btn(tx("Me déconnecter", "Sign out"), async () => {
-        if (!await editor.canLeave() || !alive(auth))
+      body.append(el("p", "", identity.label + " · " + tx("Nom d’utilisateur : ", "Username: ") + identity.username), el("p", "muted", tx("Session jusqu’à ", "Session until ") + new Date(expiresAt).toLocaleString()), el("p", "muted", tx("La session reste uniquement dans cette page. Après un rechargement, reconnecte-toi avec ton nom d’utilisateur et ton mot de passe. Les brouillons non enregistrés ne sont pas conservés.", "The session lives only in this page. After a reload, sign in with your username and password. Unsaved drafts are not persisted.")));
+      body.append(btn(tx("Me reconnecter", "Sign in again"), () => {
+        if (valid() && body.isConnected)
+          dialog(tx("Renouveler ma session", "Renew my session"), (box) => {
+            box.append(loginView(api, async (next, renewedIdentity, until) => {
+              invalidateAuth();
+              token = next;
+              user = renewedIdentity;
+              expiresAt = until;
+              info.textContent = renewedIdentity.label;
+              if (current)
+                current.role = "reader";
+              editor.setRole("reader");
+              dismissDialogs();
+              const renewed = authEpoch;
+              try {
+                await refresh();
+                if (alive(renewed))
+                  notice(tx("Session renouvelée. Brouillon conservé.", "Session renewed. Draft preserved."));
+              } catch (e) {
+                if (alive(renewed))
+                  report(e);
+              }
+            }, { renew: identity, valid, release: releaseSession }));
+          });
+      }), btn(tx("Changer mon mot de passe", "Change my password"), () => {
+        if (valid() && body.isConnected)
+          dialog(tx("Changer mon mot de passe", "Change my password"), (box, done) => changePasswordForm(box, () => {
+            done();
+            close();
+          }, api, identity.username, valid));
+      }), btn(tx("Me déconnecter", "Sign out"), async () => {
+        if (!valid() || !body.isConnected || !await editor.canLeave() || !valid() || !body.isConnected)
           return;
         const op = editor.begin();
         if (!op)
           return;
         let failed = false;
+        signingOut = true;
+        setDialogBusy(body, true);
         try {
           await api("logout", {}, "POST");
         } catch (e) {
           failed = !superseded(e);
         } finally {
+          signingOut = false;
           if (alive(auth)) {
             invalidateAuth();
             clearWorkspace();
@@ -3070,6 +3231,7 @@ function startApp(root, client = /\/client\/?$/.test(location.pathname)) {
     document.removeEventListener("keydown", shortcut);
     clearWorkspace();
     dismissDialogs();
+    clearPasswords(root);
     token = "";
     user = null;
     expiresAt = 0;

@@ -15,13 +15,20 @@ export function field(label: string, input: HTMLElement): HTMLLabelElement {
 export function input(value = "", placeholder = ""): HTMLInputElement {
   const i = el("input"); i.value = value; i.placeholder = placeholder; return i;
 }
+export function credentialInput(name: string, autocomplete: "username" | "current-password" | "new-password" | "one-time-code"): HTMLInputElement {
+  const i = input(); i.name = name; i.type = autocomplete === "username" ? "text" : "password";
+  i.required = true; i.autocomplete = autocomplete; i.spellcheck = false; i.setAttribute("autocapitalize", "none"); return i;
+}
+export function clearPasswords(host: ParentNode): void {
+  for (const input of host.querySelectorAll<HTMLInputElement>('input[type="password"]')) input.value = "";
+}
 export function select(items: { value: string; label: string }[], value?: string): HTMLSelectElement {
   const s = el("select"); for (const item of items) { const o = el("option", "", item.label); o.value = item.value; s.append(o) }
   if (value) s.value = value; return s;
 }
 const messages: Record<string, [string, string]> = {
   conflict: ["Cette note a changé ailleurs. Ton brouillon est conservé. Compare l’historique ou télécharge-le avant de recharger.", "This note changed elsewhere. Your draft is preserved. Compare history or download it before reloading."],
-  unauthorized: ["Session expirée ou code invalide. Reconnecte-toi; ton brouillon reste dans cette page.", "Session expired or invalid code. Sign in again; your draft stays on this page."],
+  unauthorized: ["Session expirée ou accès révoqué. Reconnecte-toi; ton brouillon reste dans cette page.", "Session expired or access revoked. Sign in again; your draft stays on this page."],
   forbidden: ["Tu n’as plus les droits pour cette action.", "You no longer have permission for this action."],
   quota_exceeded: ["Limite du coffre atteinte. Exporte son contenu avant de le réorganiser.", "Vault capacity reached. Export its content before reorganizing."],
   rate_limited: ["Trop de tentatives. Réessaie plus tard.", "Too many attempts. Try again later."],
@@ -52,7 +59,7 @@ export function dialog(title: string, build: (body: HTMLElement, close: () => vo
   const d = el("dialog", "modal"), body = el("div", "modal-body"), heading = el("h2", "", title);
   heading.id = "dialog-" + crypto.randomUUID(); d.setAttribute("aria-labelledby", heading.id);
   let closed = false;
-  const dismiss = () => { if (closed) return; closed = true; d.close(); d.remove(); if (previous?.isConnected) previous.focus() };
+  const dismiss = () => { if (closed) return; closed = true; clearPasswords(body); d.close(); d.remove(); if (previous?.isConnected) previous.focus() };
   dismissers.set(d, dismiss);
   const close = () => { if (d.dataset.busy !== "true") dismiss() };
   const top = el("div", "modal-top"); top.append(heading, btn("×", close, "icon-button"));
@@ -77,11 +84,11 @@ export function download(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob), a = el("a"); a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function secretBox(body: HTMLElement, code: string, label: string): void {
+export function invitationCodeBox(body: HTMLElement, code: string, label: string): void {
   body.append(el("p", "", label)); const c = input(code); c.readOnly = true; c.className = "secret";
   c.setAttribute("aria-label", label); c.autocomplete = "off"; c.spellcheck = false;
   body.append(c, btn(tx("Copier le code", "Copy code"), async () => {
     try { await navigator.clipboard.writeText(code); notice(tx("Code copié.", "Code copied.")) }
     catch { c.focus(); c.select(); notice(tx("Sélectionné : utilise Ctrl+C.", "Selected: use Ctrl+C.")) }
-  }), btn(tx("Télécharger le code", "Download code"), () => download(new Blob([code + "\n"], { type: "text/plain" }), "linked-notes-access.txt")));
+  }), btn(tx("Télécharger le code", "Download code"), () => download(new Blob([code + "\n"], { type: "text/plain" }), "linked-notes-invitation.txt")));
 }

@@ -91,6 +91,10 @@ export function button(host: DomNode, label: string): DomNode {
   const node = host.querySelectorAll("button").find(n => n.textContent === label || n.textContent.endsWith(label));
   if (!node) throw new Error("Fixture button not found: " + label); return node;
 }
+export function control(form: DomNode, name: string): DomNode {
+  const input = form.querySelector(`input[name="${name}"]`);
+  if (!input) throw new Error("Fixture input not found: " + name); return input;
+}
 export function installDOM() {
   const html = new DomNode("html"), body = new DomNode("body"), root = new DomNode("div"), notice = new DomNode("div"), window = new DomNode("window");
   root.id = "fixture-app"; notice.id = "notice"; html.append(body); body.append(root, notice);
@@ -100,13 +104,18 @@ export function installDOM() {
     getElementById(id: string) { const walk = (node: DomNode): DomNode | undefined => node.id === id ? node : node.children.map(walk).find(Boolean); return walk(html) || null },
     querySelector: (s: string) => html.querySelector(s), querySelectorAll: (s: string) => html.querySelectorAll(s),
   });
-  let timerId = 0; const timers = new Map<number, () => void>();
+  let timerId = 0; const timers = new Map<number, () => void>(), storageTouches: string[] = [];
   const values: Record<string, unknown> = {
     document, window, navigator: { language: "en" }, location: { pathname: "/client/", search: "" },
+    localStorage: undefined, sessionStorage: undefined,
     setTimeout: (fn: () => void) => { timers.set(++timerId, fn); return timerId }, clearTimeout: (id: number) => timers.delete(id),
     setInterval: () => ++timerId, clearInterval: () => {}, fetch: async () => { throw new Error("Unstubbed fetch: network disabled") },
   };
   const previous = new Map(Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-  return { root, body, document, window, timers, restore() { for (const [key, desc] of previous) { if (desc) Object.defineProperty(globalThis, key, desc); else delete (globalThis as any)[key] } } };
+  for (const key of ["localStorage", "sessionStorage"]) {
+    const get = () => { storageTouches.push(key); throw new Error("Storage disabled in DOM fixture") };
+    Object.defineProperty(globalThis, key, { configurable: true, get }); Object.defineProperty(window, key, { get });
+  }
+  return { root, body, document, window, timers, storageTouches, restore() { for (const [key, desc] of previous) { if (desc) Object.defineProperty(globalThis, key, desc); else delete (globalThis as any)[key] } } };
 }

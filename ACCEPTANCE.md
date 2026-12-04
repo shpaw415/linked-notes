@@ -1,4 +1,18 @@
-# Linked Notes 1.0.2 — acceptance record
+# Linked Notes — acceptance records
+
+## Username/password correction
+
+The user clarified that invitations authorize account creation only; ordinary sign-in uses a chosen username/password. The new contract is `AUTH-PASSWORD.md`. The following results cover the corrected 1.1.0 candidate, not the historical code-login implementation.
+
+- **98 automated tests passed, 0 failed, 6,472 assertions**, including all retained note/ACL/draft cases plus password validation, Argon2id, single-use signup/reset, credential races, durable throttles, concurrency bounds and v1 migration. Frontend strict TypeScript check passed.
+- The rebuilt four-file payload passed manifest/UI validation, **72 candidate HTTP assertions**, then **72 assertions against byte-matched installed files**, including ordinary password login, removal of code-only login, password change, separate reset, prior-session invalidation and restart durability.
+- Installed frozen-HTML browser checks passed: default login has only username/password; registration requires invitation and confirmation before a request; no permanent access code is returned/displayed; secret fields clear; password change preserves a draft; old password is refused; later login uses the new password; owner-issued reset preserves identity; reader setup remains read-only. A wrong-account renewal kept the original draft and its rejected session was actually revoked (logout HTTP200, subsequent token use401).
+- FR/EN forms and correct autocomplete were verified. Registration fields fit at390 and320 CSS pixels with no horizontal overflow; device emulation was disabled after checking. Existing theme CSS was unchanged and native dark rendering was verified for the new form.
+- The real database was privately snapshotted and integrity-checked before deployment. Official activation applied schema2 while preserving live counts of1 vault,1 user,1 membership,0 notes and0 revisions; no real fixture account was added. Legacy access hashes were cleared. The full-desktop backup CLI failed before creation; a limited SQLite snapshot is not represented as a desktop backup or a restore approval.
+- Actual HTTPS still returned portal200 with the password UI, anonymous client data401 and public owner route404. Functional sign-in browser acceptance uses the installed-payload fixture proxy, not an invented proof of authenticated native HTTPS transport.
+- The historical marketplace review error remains a separate service gate; a GitHub release, local installation and green tests are not marketplace approval.
+
+## Historical 1.0.2 code-login release (superseded authentication)
 
 Completed 2026-12-03. This record covers the candidate source and its actual installed payload; it is not a claim of full Obsidian parity, a third-party certification or a production penetration test.
 

@@ -8,6 +8,10 @@ import { createService } from "./server/api";
 import { hash, LIMITS } from "./server/security";
 
 const random = () => randomBytes(32).toString("hex");
+const password = "  fixture passphrase  ";
+const newPassword = "replacement fixture passphrase";
+const usernameFor = (id: string) => `tester-${id}`;
+type Login = { user: { username: string }; password: string };
 const roots: string[] = [], services: ReturnType<typeof createService>[] = [];
 type Call = { method?: string; body?: unknown; token?: string; headers?: Record<string, string | null> };
 function fixture() {
@@ -39,16 +43,18 @@ function fixture() {
     const result = await call("/api/admin/invites", { body: { label: "Example collaborator", vaultId, role, ...(userId ? { userId } : {}) } });
     expect(result.status).toBe(201); return result.data;
   };
-  const login = async (code: string) => call("/client-api/login", { body: { code } });
+  const login = (auth: Login) => call("/client-api/login", { body: { username: auth.user.username, password: auth.password } });
+  const register = (code: unknown, username = "test-user", chosen = password) => call("/client-api/register", { body: { code, username, password: chosen } });
+  const reset = (code: string, auth: Login, chosen = newPassword) => call("/client-api/reset-password", { body: { code, username: auth.user.username, password: chosen } });
   const client = async (vaultId: string, role = "editor") => {
-    const invitation = await invite(vaultId, role), result = await login(invitation.code);
-    expect(result.status).toBe(200); return { ...result.data, invitation };
+    const invitation = await invite(vaultId, role), result = await register(invitation.code, usernameFor(invitation.userId));
+    expect(result.status).toBe(201); return { ...result.data, invitation, password };
   };
   const note = async (vaultId: string, path = "Start.md", content = "# Example\n[[Other]] #tag") => {
     const result = await call(`/api/vaults/${vaultId}/notes`, { body: { path, content } });
     expect(result.status).toBe(201); return result.data.note;
   };
-  return { root, dataDir, pageToken, ownerToken, call, raw, headers, vault, invite, login, client, note,
+  return { root, dataDir, pageToken, ownerToken, call, raw, headers, vault, invite, login, register, reset, client, note,
     close: () => service.close(), reopen: () => { service.close(); service = createService({ dataDir, pageToken, ownerToken }); services.push(service); },
   };
 }
@@ -73,7 +79,7 @@ describe("proxy, owner and request security", () => {
       { "x-open-bot-page-token": random() }, { "x-open-bot-owner-token": random() },
     ]) expectError(await f.call("/api/admin/state", { headers }), 401, "unauthorized");
     expectError(await f.call(`/api/admin/state?ownerToken=${f.ownerToken}`, { headers: { "x-open-bot-owner-token": null } }), 401, "unauthorized");
-    expectError(await f.call("/client-api/login", { body: { code: "bad" }, headers: { "x-open-bot-page-token": null } }), 401, "unauthorized");
+    expectError(await f.call("/client-api/login", { body: { username: "test-user", password }, headers: { "x-open-bot-page-token": null } }), 401, "unauthorized");
     expect((await f.call("/api/admin/state")).data).toEqual({ vaults: [], users: [], memberships: [], invites: [] });
     const response = (await f.call("/api/admin/state")).response;
     expect(response.headers.get("cache-control")).toBe("no-store");
@@ -147,27 +153,28 @@ describe("credentials, durable sessions and throttling", () => {
   test("single-use invitation redemption, only hashes at rest, secret-free admin lists and exports", async () => {
     const f = fixture(), v = await f.vault(), invitation = await f.invite(v.id);
     expect(invitation.code).toMatch(/^ln-invite-[a-f0-9]{64}$/);
+    expect(invitation.purpose).toBe("signup");
     expect(invitation.expiresAt - Date.now()).toBeGreaterThan(86_399_000);
     expect((await f.call("/api/admin/state")).data.memberships).toEqual([]);
-    const results = await Promise.all([f.login(invitation.code), f.login(invitation.code)]);
-    expect(results.map(r => r.status).sort()).toEqual([200, 401]);
-    const auth = results.find(r => r.status === 200)!.data;
-    expect(auth.accessCode).toMatch(/^ln-access-[a-f0-9]{64}$/); expect(auth.token).toMatch(/^ln-session-[a-f0-9]{64}$/);
+    const results = await Promise.all([f.register(invitation.code), f.register(invitation.code)]);
+    expect(results.map(r => r.status).sort()).toEqual([201, 401]);
+    const auth = { ...results.find(r => r.status === 201)!.data, password };
+    expect(auth.accessCode).toBeUndefined(); expect(auth.token).toMatch(/^ln-session-[a-f0-9]{64}$/);
     expect(auth.expiresAt - Date.now()).toBeGreaterThan(28_799_000);
-    expect((await f.login(auth.accessCode)).data.accessCode).toBeUndefined();
+    expect((await f.login(auth)).data.accessCode).toBeUndefined();
     const state = (await f.call("/api/admin/state")).data;
     expect(state.invites[0].usedAt).toBeNumber(); expect(state.users[0].disabled).toBe(false);
     expect(state.memberships).toEqual([{ userId: invitation.userId, vaultId: v.id, role: "editor" }]);
     const serialized = JSON.stringify(state);
-    for (const sensitive of ["codeHash", "accessHash", "sessions", auth.accessCode, auth.token, invitation.code]) expect(serialized).not.toContain(sensitive);
+    for (const sensitive of ["codeHash", "accessHash", "passwordHash", "sessions", password, auth.token, invitation.code]) expect(serialized).not.toContain(sensitive);
     for (const filename of readdirSync(f.dataDir)) {
       const content = readFileSync(join(f.dataDir, filename));
-      for (const value of [invitation.code, auth.accessCode, auth.token]) expect(content.includes(Buffer.from(value))).toBe(false);
+      for (const value of [invitation.code, password, auth.token]) expect(content.includes(Buffer.from(value))).toBe(false);
     }
     f.reopen();
     expect((await f.call("/client-api/me", { token: auth.token })).data.user.id).toBe(invitation.userId);
-    expectError(await f.login(invitation.code), 401, "unauthorized");
-    expect((await f.login(auth.accessCode)).status).toBe(200);
+    expectError(await f.register(invitation.code), 401, "unauthorized");
+    expect((await f.login(auth)).status).toBe(200);
     const exported = (await f.call(`/client-api/vaults/${v.id}/export`, { token: auth.token })).data;
     expect(exported).toEqual({ format: "linked-notes-v1", vault: { name: v.name }, notes: [] });
   });
@@ -175,45 +182,47 @@ describe("credentials, durable sessions and throttling", () => {
     const f = fixture(), v = await f.vault(), auth = await f.client(v.id);
     for (const options of [
       { headers: { authorization: `Bearer ${auth.token}` } }, { headers: { cookie: `session=${auth.token}` } },
-      { headers: { "x-linked-notes-session": auth.accessCode } }, { headers: { "x-linked-notes-session": f.ownerToken } },
+      { headers: { "x-linked-notes-session": auth.invitation.code } },
+      { headers: { "x-linked-notes-session": auth.password.trim() } },
+      { headers: { "x-linked-notes-session": f.ownerToken } },
     ]) expectError(await f.call(`/client-api/me?token=${auth.token}`, options), 401, "unauthorized");
     expectError(await f.call("/api/admin/state", { token: auth.token, headers: { "x-open-bot-owner-token": null } }), 401, "unauthorized");
     expectError(await f.call("/client-api/admin/state", { token: auth.token }), 404, "not_found");
     expect((await f.call("/client-api/logout", { token: auth.token, body: {} })).data).toEqual({ ok: true });
     expectError(await f.call("/client-api/me", { token: auth.token }), 401, "unauthorized");
-    expect((await f.login(auth.accessCode)).status).toBe(200);
+    expect((await f.login(auth)).status).toBe(200);
   });
-  test("rotation revokes old code and OTHER sessions, not the calling session", async () => {
-    const f = fixture(), v = await f.vault(), auth = await f.client(v.id), other = (await f.login(auth.accessCode)).data;
-    const rotated = await f.call("/client-api/rotate-code", { body: {}, token: auth.token });
-    expect(rotated.status).toBe(200); expect(rotated.data.accessCode).not.toBe(auth.accessCode);
-    expectError(await f.login(auth.accessCode), 401, "unauthorized");
+  test("password change revokes old password and OTHER sessions, not the calling session", async () => {
+    const f = fixture(), v = await f.vault(), auth = await f.client(v.id), other = (await f.login(auth)).data;
+    const rotated = await f.call("/client-api/change-password", { body: { currentPassword: password, newPassword }, token: auth.token });
+    expect(rotated.status).toBe(200); expect(rotated.data).toEqual({ ok: true });
+    expectError(await f.login(auth), 401, "unauthorized");
     expectError(await f.call("/client-api/me", { token: other.token }), 401, "unauthorized");
     expect((await f.call("/client-api/me", { token: auth.token })).status).toBe(200);
-    f.reopen(); expect((await f.login(rotated.data.accessCode)).status).toBe(200);
+    f.reopen(); expect((await f.login({ ...auth, password: newPassword })).status).toBe(200);
   });
-  test("owner disable immediately invalidates sessions, access and pending invites; enable does not restore secrets", async () => {
+  test("owner disable immediately invalidates sessions, password and pending invites; enable does not restore credentials", async () => {
     const f = fixture(), v = await f.vault(), auth = await f.client(v.id), recovery = await f.invite(v.id, "reader", auth.user.id);
     expect((await f.call(`/api/admin/users/${auth.user.id}`, { method: "PATCH", body: { disabled: true } })).status).toBe(200);
     expectError(await f.call("/client-api/me", { token: auth.token }), 401, "unauthorized");
-    expectError(await f.login(auth.accessCode), 401, "unauthorized"); expectError(await f.login(recovery.code), 401, "unauthorized");
+    expectError(await f.login(auth), 401, "unauthorized"); expectError(await f.reset(recovery.code, auth), 401, "unauthorized");
     expectError(await f.call("/api/admin/invites", { body: { label: "Recovery", vaultId: v.id, role: "reader", userId: auth.user.id } }), 409, "user_disabled");
     await f.call(`/api/admin/users/${auth.user.id}`, { method: "PATCH", body: { disabled: false } });
-    expectError(await f.login(auth.accessCode), 401, "unauthorized"); expectError(await f.login(recovery.code), 401, "unauthorized");
-    const fresh = await f.invite(v.id, "editor", auth.user.id); expect((await f.login(fresh.code)).status).toBe(200);
+    expectError(await f.login(auth), 401, "unauthorized"); expectError(await f.reset(recovery.code, auth), 401, "unauthorized");
+    const fresh = await f.invite(v.id, "editor", auth.user.id); expect((await f.reset(fresh.code, auth)).status).toBe(200);
   });
   test("recovery preserves other memberships and only rotates when redeemed; invite revoke is immediate", async () => {
     const f = fixture(), a = await f.vault("A"), b = await f.vault("B"), auth = await f.client(a.id);
     await f.call("/api/admin/memberships", { method: "PUT", body: { userId: auth.user.id, vaultId: b.id, role: "reader" } });
     const recovery = await f.invite(a.id, "reader", auth.user.id);
     expect((await f.call("/client-api/me", { token: auth.token })).status).toBe(200);
-    expect((await f.login(auth.accessCode)).status).toBe(200);
+    expect((await f.login(auth)).status).toBe(200);
     const cancelled = await f.invite(a.id, "reader", auth.user.id);
     await f.call(`/api/admin/invites/${cancelled.id}`, { method: "DELETE", body: {} });
-    expectError(await f.login(cancelled.code), 401, "unauthorized");
-    const redeemed = await f.login(recovery.code); expect(redeemed.status).toBe(200);
+    expectError(await f.reset(cancelled.code, auth), 401, "unauthorized");
+    const redeemed = await f.reset(recovery.code, auth); expect(redeemed.status).toBe(200);
     expectError(await f.call("/client-api/me", { token: auth.token }), 401, "unauthorized");
-    expectError(await f.login(auth.accessCode), 401, "unauthorized");
+    expectError(await f.login(auth), 401, "unauthorized");
     expect((await f.call("/client-api/vaults", { token: redeemed.data.token })).data.vaults.map((v: any) => [v.name, v.role])).toEqual([["A", "reader"], ["B", "reader"]]);
     expect((await f.call("/api/admin/state")).data.users).toHaveLength(1);
   });
@@ -226,9 +235,9 @@ describe("credentials, durable sessions and throttling", () => {
       const updated = await f.call("/api/admin/memberships", { method, body: change });
       expect(updated.status).toBe(200); expect(updated.data).toEqual({ ok: true });
       f.reopen();
-      for (const invite of [staleEditor, staleReader]) expectError(await f.login(invite.code), 401, "unauthorized");
+      for (const invite of [staleEditor, staleReader]) expectError(await f.reset(invite.code, auth), 401, "unauthorized");
       expect((await f.call("/client-api/me", { token: auth.token })).status).toBe(200);
-      expect((await f.login(auth.accessCode)).status).toBe(200);
+      expect((await f.login(auth)).status).toBe(200);
       expectError(await f.call(`/client-api/vaults/${a.id}/notes`, { token: auth.token, body: { path: "Escalated.md", content: "blocked" } }), 403, "forbidden");
       const vaults = (await f.call("/client-api/vaults", { token: auth.token })).data.vaults;
       expect(vaults.map((v: any) => [v.id, v.role])).toEqual(method === "PUT" ? [[a.id, "reader"]] : []);
@@ -240,13 +249,13 @@ describe("credentials, durable sessions and throttling", () => {
         expect(state.invites.find((i: any) => i.id === invitation.id)).toMatchObject({ usedAt: null, revoked: false });
       }
       expect(state.invites.find((i: any) => i.id === auth.invitation.id)).toMatchObject({ usedAt: expect.any(Number), revoked: false });
-      const otherRedeemed = await f.login(otherVault.code); expect(otherRedeemed.status).toBe(200);
+      const otherRedeemed = await f.reset(otherVault.code, auth); expect(otherRedeemed.status).toBe(200);
       expect((await f.call("/client-api/vaults", { token: otherRedeemed.data.token })).data.vaults.map((v: any) => [v.id, v.role]))
         .toEqual(method === "PUT" ? [[a.id, "reader"], [b.id, "reader"]] : [[b.id, "reader"]]);
-      const fresh = await f.invite(a.id, "editor", auth.user.id), recovered = await f.login(fresh.code);
+      const fresh = await f.invite(a.id, "editor", auth.user.id), recovered = await f.reset(fresh.code, auth);
       expect(recovered.status).toBe(200);
       expect((await f.call("/client-api/vaults", { token: recovered.data.token })).data.vaults.map((v: any) => [v.id, v.role])).toEqual([[a.id, "editor"], [b.id, "reader"]]);
-      expect((await f.login(otherUser.code)).status).toBe(200);
+      expect((await f.register(otherUser.code)).status).toBe(201);
     });
     test(`membership ${method} revocation rolls back atomically on a database failure`, async () => {
       const f = fixture(), v = await f.vault(), auth = await f.client(v.id), pending = await f.invite(v.id, "editor", auth.user.id);
@@ -261,16 +270,16 @@ describe("credentials, durable sessions and throttling", () => {
         expect((await f.call("/client-api/vaults", { token: auth.token })).data.vaults[0].role).toBe("editor");
         db.exec("DROP TRIGGER reject_invite_revocation");
         expect((await f.call("/api/admin/memberships", { method, body })).status).toBe(200);
-        expectError(await f.login(pending.code), 401, "unauthorized");
+        expectError(await f.reset(pending.code, auth), 401, "unauthorized");
       } finally { db.close(); }
     });
   }
   test("expiration and a maximum of ten sessions are durable", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
     const f = fixture(), v = await f.vault(), auth = await f.client(v.id), tokens = [auth.token];
-    for (let i = 0; i < 8; i++) tokens.push((await f.login(auth.accessCode)).data.token);
+    for (let i = 0; i < 8; i++) { const result = await f.login(auth); expect(result.status).toBe(200); tokens.push(result.data.token); }
     setSystemTime(new Date(base + 16 * 60_000));
-    for (let i = 0; i < 3; i++) { const result = await f.login(auth.accessCode); expect(result.status).toBe(200); tokens.push(result.data.token); }
+    for (let i = 0; i < 3; i++) { const result = await f.login(auth); expect(result.status).toBe(200); tokens.push(result.data.token); }
     f.reopen();
     const statuses = await Promise.all(tokens.map(token => f.call("/client-api/me", { token }).then(r => r.status)));
     expect(statuses.slice(0, 2)).toEqual([401, 401]); expect(statuses.slice(2)).toEqual(Array(10).fill(200));
@@ -278,47 +287,47 @@ describe("credentials, durable sessions and throttling", () => {
     expectError(await f.call("/client-api/me", { token: tokens.at(-1) }), 401, "unauthorized");
     const invitation = await f.invite(v.id);
     setSystemTime(new Date(base + 34 * 60 * 60_000));
-    expectError(await f.login(invitation.code), 401, "unauthorized");
-  });
+    expectError(await f.register(invitation.code), 401, "unauthorized");
+  }, 20_000);
   test("invalid, used, expired and revoked codes share the same generic failure", async () => {
     const f = fixture(), v = await f.vault(), invitation = await f.invite(v.id);
     await f.call(`/api/admin/invites/${invitation.id}`, { method: "DELETE", body: {} });
     for (const code of [invitation.code, `ln-invite-${random()}`, `ln-access-${random()}`, "not-a-code", "", null]) {
-      expectError(await f.call("/client-api/login", { body: { code } }), 401, "unauthorized");
+      expectError(await f.register(code), 401, "unauthorized");
     }
   });
   test("per-code attempts and global attempts survive restarts without trusting forwarding headers", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
-    const f = fixture(), bad = `ln-access-${random()}`;
-    for (let i = 0; i < 8; i++) expectError(await f.login(bad), 401, "unauthorized");
-    f.reopen(); expectError(await f.login(bad), 429, "rate_limited");
-    setSystemTime(new Date(base + 16 * 60_000)); expectError(await f.login(bad), 401, "unauthorized");
-    for (let i = 0; i < 59; i++) expectError(await f.call("/client-api/login", { body: { code: `ln-access-${random()}` }, headers: { "x-forwarded-for": `192.0.2.${i}` } }), 401, "unauthorized");
-    f.reopen(); expectError(await f.login(`ln-access-${random()}`), 429, "rate_limited");
-    setSystemTime(new Date(base + 17 * 60_000)); expectError(await f.login(`ln-access-${random()}`), 401, "unauthorized");
+    const f = fixture(), bad = `ln-invite-${random()}`;
+    for (let i = 0; i < 8; i++) expectError(await f.register(bad), 401, "unauthorized");
+    f.reopen(); expectError(await f.register(bad), 429, "rate_limited");
+    setSystemTime(new Date(base + 16 * 60_000)); expectError(await f.register(bad), 401, "unauthorized");
+    for (let i = 0; i < 59; i++) expectError(await f.call("/client-api/register", { body: { code: `ln-invite-${random()}`, username: "test-user", password }, headers: { "x-forwarded-for": `192.0.2.${i}` } }), 401, "unauthorized");
+    f.reopen(); expectError(await f.register(`ln-invite-${random()}`), 429, "rate_limited");
+    setSystemTime(new Date(base + 17 * 60_000)); expectError(await f.register(`ln-invite-${random()}`), 401, "unauthorized");
     const db = new Database(join(f.dataDir, "linked-notes.sqlite"), { readonly: true });
     try { expect((db.query("SELECT COUNT(*) AS n FROM throttles").get() as { n: number }).n).toBeLessThanOrEqual(62); }
     finally { db.close(); }
   });
   test("bounded stale pruning cannot keep expired buckets from resetting correctly", async () => {
-    const f = fixture(), now = Date.now(), bad = `ln-access-${random()}`;
+    const f = fixture(), now = Date.now(), bad = `ln-invite-${random()}`;
     const db = new Database(join(f.dataDir, "linked-notes.sqlite"));
     try {
       const insert = db.query("INSERT INTO throttles(bucket,count,resetAt) VALUES(?,99,?)");
       db.transaction(() => { for (let i = 0; i < 300; i++) insert.run(`stale-${i}`, now - 1000); insert.run("global", now - 1); insert.run(`code:${hash(bad)}`, now - 1); })();
     } finally { db.close(); }
-    for (let i = 0; i < 8; i++) expectError(await f.login(bad), 401, "unauthorized");
-    expectError(await f.login(bad), 429, "rate_limited");
+    for (let i = 0; i < 8; i++) expectError(await f.register(bad), 401, "unauthorized");
+    expectError(await f.register(bad), 429, "rate_limited");
   });
   test("sliding per-code windows cannot be doubled at a reset boundary", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
-    const f = fixture(), code = `ln-access-${random()}`;
-    expectError(await f.login(code), 401, "unauthorized");
+    const f = fixture(), code = `ln-invite-${random()}`;
+    expectError(await f.register(code), 401, "unauthorized");
     setSystemTime(new Date(base + 899_000));
-    for (let i = 0; i < 7; i++) expectError(await f.login(code), 401, "unauthorized");
+    for (let i = 0; i < 7; i++) expectError(await f.register(code), 401, "unauthorized");
     setSystemTime(new Date(base + 901_000)); f.reopen();
-    expectError(await f.login(code), 401, "unauthorized");
-    expectError(await f.login(code), 429, "rate_limited");
+    expectError(await f.register(code), 401, "unauthorized");
+    expectError(await f.register(code), 429, "rate_limited");
   });
   test("global login budget also covers malformed JSON before it is parsed", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
@@ -327,27 +336,27 @@ describe("credentials, durable sessions and throttling", () => {
       const response = await f.raw(new Request(`https://notes.invalid${path}`, { method: "POST", headers: f.headers(path, { body: {} }), body: "{" }));
       expect(response.status).toBe(400);
     }
-    f.reopen(); expectError(await f.login(`ln-access-${random()}`), 429, "rate_limited");
-    setSystemTime(new Date(base + 60_001)); expectError(await f.login(`ln-access-${random()}`), 401, "unauthorized");
+    f.reopen(); expectError(await f.register(`ln-invite-${random()}`), 429, "rate_limited");
+    setSystemTime(new Date(base + 60_001)); expectError(await f.register(`ln-invite-${random()}`), 401, "unauthorized");
   });
   test("global login window is sliding rather than a double-burst fixed counter", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
-    const f = fixture(); expectError(await f.login(`ln-access-${random()}`), 401, "unauthorized");
+    const f = fixture(); expectError(await f.register(`ln-invite-${random()}`), 401, "unauthorized");
     setSystemTime(new Date(base + 59_000));
-    for (let i = 0; i < 59; i++) expectError(await f.login(`ln-access-${random()}`), 401, "unauthorized");
+    for (let i = 0; i < 59; i++) expectError(await f.register(`ln-invite-${random()}`), 401, "unauthorized");
     setSystemTime(new Date(base + 61_000));
-    expectError(await f.login(`ln-access-${random()}`), 401, "unauthorized");
-    expectError(await f.login(`ln-access-${random()}`), 429, "rate_limited");
+    expectError(await f.register(`ln-invite-${random()}`), 401, "unauthorized");
+    expectError(await f.register(`ln-invite-${random()}`), 429, "rate_limited");
   });
   test("an expired recovery code leaves existing credentials intact, exact session expiry is enforced", async () => {
     const base = Date.now(); setSystemTime(new Date(base));
     const f = fixture(), v = await f.vault(), auth = await f.client(v.id), recovery = await f.invite(v.id, "reader", auth.user.id);
     setSystemTime(new Date(auth.expiresAt)); expectError(await f.call("/client-api/me", { token: auth.token }), 401, "unauthorized");
     setSystemTime(new Date(base + 23 * 60 * 60_000));
-    const existing = await f.login(auth.accessCode); expect(existing.status).toBe(200);
-    setSystemTime(new Date(recovery.expiresAt)); expectError(await f.login(recovery.code), 401, "unauthorized");
+    const existing = await f.login(auth); expect(existing.status).toBe(200);
+    setSystemTime(new Date(recovery.expiresAt)); expectError(await f.reset(recovery.code, auth), 401, "unauthorized");
     expect((await f.call("/client-api/me", { token: existing.data.token })).status).toBe(200);
-    expect((await f.login(auth.accessCode)).status).toBe(200);
+    expect((await f.login(auth)).status).toBe(200);
     expect((await f.call("/client-api/vaults", { token: existing.data.token })).data.vaults[0].role).toBe("editor");
   });
 });

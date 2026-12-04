@@ -43,6 +43,10 @@ for (const note of notes) await admin(`vaults/${vault.id}/notes`, note);
 await admin(`vaults/${privateVault.id}/notes`, { path: "Isolé.md", content: "Donnée fictive : ne doit jamais apparaître pour les clients invités à l’autre coffre." });
 const editorInvite = (await admin("admin/invites", { label: "Membre de démonstration", vaultId: vault.id, role: "editor" })).code;
 const readerInvite = (await admin("admin/invites", { label: "Lecteur de démonstration", vaultId: vault.id, role: "reader" })).code;
+const fixtureCredentials = {
+  editor: { username: "fixture_editor", password: randomBytes(24).toString("base64url") },
+  reader: { username: "fixture_reader", password: randomBytes(24).toString("base64url") },
+};
 seed.close();
 const child = Bun.spawn(["bun", installed ? "/usr/local/bin/ob-plugin-linked-notes-server.ts" : join(source, "server/server.ts")], { env: { ...process.env, OPEN_BOT_PAGE_PORT: "0", OPEN_BOT_PAGE_TOKEN: page, OPEN_BOT_PAGE_OWNER_TOKEN: owner, OPEN_BOT_PAGE_UI: html, LINKED_NOTES_DATA_DIR: dataDir }, stdout: "pipe", stderr: "inherit" });
 const reader = child.stdout.getReader(), first = await reader.read(); reader.releaseLock();
@@ -51,7 +55,7 @@ if (!line) { child.kill(); throw new Error("fixture_child_boot_failed") }
 const upstream = "http://127.0.0.1:" + JSON.parse(line).port;
 const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const url = new URL(req.url);
-  if (url.pathname === "/test-fixture") return Response.json({ editorInvite, readerInvite }, { headers: { "cache-control": "no-store" } });
+  if (url.pathname === "/test-fixture") return Response.json({ editorInvite, readerInvite, ...fixtureCredentials }, { headers: { "cache-control": "no-store" } });
   const isOwner = url.pathname.startsWith("/owner/");
   if (!isOwner && !/^\/(client(?:\/|$)|client-api\/)/.test(url.pathname)) return new Response("not found", { status: 404 });
   const path = isOwner ? url.pathname.slice(6) : url.pathname;

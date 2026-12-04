@@ -1,34 +1,42 @@
 import { type Api, type Note, type NoteMeta, type Vault, noteById, resolveLink, tagsOf, titleOf, zipMarkdown } from "./model";
-import { btn, confirmAction, dialog, dismissDialogs, download, el, errorText, field, input, notice, secretBox, setDialogBusy, superseded, tx } from "./ui";
+import { btn, clearPasswords, dialog, dismissDialogs, download, el, errorText, field, input, notice, setDialogBusy, superseded, tx } from "./ui";
 import { Editor } from "./editor";
 import { administer } from "./admin";
 import { graphView } from "./graph";
-import { loginView } from "./login";
+import { changePasswordForm, loginView, type Identity } from "./login";
 
 // Canonical /client/ URL also works under the /hooks/user/plugin/ proxy.
 export function startApp(root: HTMLElement, client = /\/client\/?$/.test(location.pathname)): () => void {
 const prefix = client ? "../client-api/" : "api/";
-let token = "", user: { id: string; label: string } | null = null, expiresAt = 0;
-let authEpoch = 0, disposed = false;
+let token = "", user: Identity | null = null, expiresAt = 0;
+let authEpoch = 0, disposed = false, signingOut = false;
 const pending = new Set<AbortController>();
 const alive = (auth: number) => !disposed && auth === authEpoch;
+function releaseSession(credential: string): void {
+  // Cleanup is independent of the active epoch, and can never replace the active session.
+  if (!credential || credential === token) return;
+  void fetch(prefix + "logout", { method: "POST", headers: { "x-linked-notes-session": credential, "content-type": "application/json" }, body: JSON.stringify({}), cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000) }).catch(() => {});
+}
 async function request(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", credential = token): Promise<any> {
   const auth = authEpoch; if (!alive(auth)) throw new Error("superseded");
+  const createsSession = path === "login" || path === "register" || path === "reset-password";
   const controller = new AbortController(); pending.add(controller);
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
-  if (credential) headers["x-linked-notes-session"] = credential;
+  if (credential && !createsSession) headers["x-linked-notes-session"] = credential;
   try {
-    const response = await fetch(prefix + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }), cache: "no-store", credentials: "omit", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) });
+    const response = await fetch(prefix + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }), cache: "no-store", credentials: "omit", ...(createsSession || path === "change-password" ? { redirect: "error" } : {}), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]) });
     const data = await response.json().catch(() => ({ error: "invalid_response" }));
-    if (!alive(auth)) throw new Error("superseded");
-    if (!response.ok) throw new Error(data.error || (response.status === 401 ? "unauthorized" : "request_failed"));
+    if (!alive(auth)) {
+      if (createsSession && response.ok && typeof data?.token === "string") releaseSession(data.token);
+      throw new Error("superseded");
+    }
+    if (!response.ok) throw new Error(data?.error || (response.status === 401 ? "unauthorized" : response.status === 429 ? "rate_limited" : "request_failed"));
     return data;
   } catch (e) { if (!alive(auth)) throw new Error("superseded"); throw e }
   finally { pending.delete(controller) }
 }
 const api: Api = (path, body, method) => request(path, body, method);
-const releaseSession = async (credential: string) => { try { await request("logout", {}, "POST", credential) } catch { /* Never adopt a rejected/cancelled login's session. */ } };
 let vaults: Vault[] = [], current: Vault | null = null, notes: NoteMeta[] = [], index: Note[] = [];
 let filter: "notes" | "tags" | "trash" = "notes", query = "", view = "editor", epoch = 0, noteEpoch = 0;
 let tree = el("div"), main = el("main"), editor: Editor, vaultSelect = el("select"), info = el("span");
@@ -79,7 +87,7 @@ function launch(): void {
   editor = new Editor(main, { api, index: () => index, follow, changed: afterChange });
   void refresh().catch(report);
 }
-function signedIn(next: string, identity: { id: string; label: string }, until: number): void {
+function signedIn(next: string, identity: Identity, until: number): void {
   invalidateAuth(); clearWorkspace(); dismissDialogs();
   token = next; user = identity; expiresAt = until; launch();
 }
@@ -183,21 +191,25 @@ async function showGraph(): Promise<void> {
   await navigate(valid => { if (valid()) { view = "graph"; editor.empty(); main.replaceChildren(graphView(index, id => void openNote(id))); hideMenu() } });
 }
 function account(): void {
-  const auth = authEpoch, expectedUserId = user?.id;
+  const auth = authEpoch, identity = user; if (!identity || signingOut) return;
+  const valid = () => alive(auth) && user?.id === identity.id && !signingOut;
   dialog(tx("Mon accès", "My access"), (body, close) => {
-    body.append(el("p", "", (user?.label || "") + " · " + tx("Session jusqu’à ", "Session until ") + new Date(expiresAt).toLocaleString()), el("p", "muted", tx("La session reste uniquement dans cette page. Un rechargement demande ton code d’accès; les brouillons non enregistrés ne sont pas conservés.", "The session lives only in this page. Reloading requires your access code; unsaved drafts are not persisted.")));
-    body.append(btn(tx("Me reconnecter", "Sign in again"), () => dialog(tx("Renouveler ma session", "Renew my session"), (box, done) => {
-      box.append(loginView(api, async (next, identity, until) => {
-        if (!alive(auth) || user?.id !== expectedUserId) throw new Error("superseded");
-        invalidateAuth(); token = next; user = identity; expiresAt = until; info.textContent = identity.label;
+    body.append(el("p", "", identity.label + " · " + tx("Nom d’utilisateur : ", "Username: ") + identity.username), el("p", "muted", tx("Session jusqu’à ", "Session until ") + new Date(expiresAt).toLocaleString()), el("p", "muted", tx("La session reste uniquement dans cette page. Après un rechargement, reconnecte-toi avec ton nom d’utilisateur et ton mot de passe. Les brouillons non enregistrés ne sont pas conservés.", "The session lives only in this page. After a reload, sign in with your username and password. Unsaved drafts are not persisted.")));
+    body.append(btn(tx("Me reconnecter", "Sign in again"), () => { if (valid() && body.isConnected) dialog(tx("Renouveler ma session", "Renew my session"), box => {
+      box.append(loginView(api, async (next, renewedIdentity, until) => {
+        invalidateAuth(); token = next; user = renewedIdentity; expiresAt = until; info.textContent = renewedIdentity.label;
         if (current) current.role = "reader"; editor.setRole("reader"); dismissDialogs();
         const renewed = authEpoch; try { await refresh(); if (alive(renewed)) notice(tx("Session renouvelée. Brouillon conservé.", "Session renewed. Draft preserved.")) } catch (e) { if (alive(renewed)) report(e) }
-      }, { expectedUserId, release: releaseSession }));
-    })), btn(tx("Renouveler mon code", "Rotate my access code"), () => confirmAction(tx("Changer ton code d’accès ?", "Change your access code?"), tx("L’ancien code et tes autres sessions seront invalidés. Garde le nouveau code en lieu sûr.", "Your previous code and other sessions will be invalidated. Keep the new code safe."), async () => { const data = await api("rotate-code", {}, "POST"); dialog(tx("Ton nouveau code", "Your new code"), b => secretBox(b, data.accessCode, tx("Conserve-le. Il ne sera plus affiché.", "Save it. It will not be shown again."))) })), btn(tx("Me déconnecter", "Sign out"), async () => {
-      if (!await editor.canLeave() || !alive(auth)) return;
+      }, { renew: identity, valid, release: releaseSession }));
+    }) }), btn(tx("Changer mon mot de passe", "Change my password"), () => {
+      if (valid() && body.isConnected) dialog(tx("Changer mon mot de passe", "Change my password"), (box, done) => changePasswordForm(box, () => { done(); close() }, api, identity.username, valid));
+    }), btn(tx("Me déconnecter", "Sign out"), async () => {
+      if (!valid() || !body.isConnected || !await editor.canLeave() || !valid() || !body.isConnected) return;
       const op = editor.begin(); if (!op) return; let failed = false;
+      signingOut = true; setDialogBusy(body, true);
       try { await api("logout", {}, "POST") } catch (e) { failed = !superseded(e) }
       finally {
+        signingOut = false;
         if (alive(auth)) { invalidateAuth(); clearWorkspace(); token = ""; user = null; expiresAt = 0; dismissDialogs(); launch(); if (failed) notice(tx("Déconnecté de cette page. La déconnexion du serveur n’a pas pu être confirmée.", "Signed out on this page. Server logout could not be confirmed."), true) }
         op.release();
       }
@@ -263,6 +275,6 @@ const poll = setInterval(async () => {
   } catch { /* Explicit actions surface session/network errors; keep any draft. */ }
 }, 30000);
 launch();
-return () => { disposed = true; invalidateAuth(); clearInterval(poll); window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("keydown", shortcut); clearWorkspace(); dismissDialogs(); token = ""; user = null; expiresAt = 0; root.replaceChildren() };
+return () => { disposed = true; invalidateAuth(); clearInterval(poll); window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("keydown", shortcut); clearWorkspace(); dismissDialogs(); clearPasswords(root); token = ""; user = null; expiresAt = 0; root.replaceChildren() };
 }
 const appRoot = document.getElementById("app"); if (appRoot) startApp(appRoot);

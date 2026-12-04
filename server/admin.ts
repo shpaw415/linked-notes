@@ -1,5 +1,7 @@
 import type { Api } from "./model";
-import { btn, confirmAction, dialog, el, errorText, field, input, notice, secretBox, select, tx } from "./ui";
+import { btn, confirmAction, dialog, el, errorText, field, input, invitationCodeBox, notice, select, setDialogBusy, tx } from "./ui";
+
+const invitationPurpose = (purpose: "signup" | "reset") => purpose === "reset" ? tx("Réinitialisation du mot de passe", "Password reset") : tx("Création de compte", "Account creation");
 
 export function administer(api: Api, changed: () => Promise<void>): void {
   dialog(tx("Coffres et accès", "Vaults and access"), (body) => {
@@ -36,8 +38,9 @@ export function administer(api: Api, changed: () => Promise<void>): void {
         if (!state.users.length) content.append(el("p", "empty", tx("Invite un premier membre depuis l’onglet Invitations.", "Invite your first member from the Invitations tab.")));
         for (const user of state.users) {
           const card = el("section", "member-card"), head = el("div", "admin-row"), identity = el("div");
-          identity.append(el("strong", "", user.label), el("span", user.disabled ? "pill danger-text" : "pill", user.disabled ? tx("Révoqué", "Revoked") : tx("Actif / invité", "Active / invited")));
-          head.append(identity, btn(user.disabled ? tx("Réactiver", "Re-enable") : tx("Révoquer", "Revoke"), () => confirmAction(user.disabled ? tx("Réactiver ce membre ?", "Re-enable this member?") : tx("Révoquer tous ses accès ?", "Revoke all their access?"), user.disabled ? tx("Il faudra lui créer une nouvelle invitation de récupération.", "A new recovery invitation will be required.") : tx("Sessions, codes et invitations en attente seront invalidés immédiatement.", "Sessions, codes and pending invitations will be invalidated immediately."), async () => { await api("admin/users/" + user.id, { disabled: !user.disabled }, "PATCH"); await changed(); await render() }, !user.disabled), user.disabled ? "" : "danger-text"));
+          const setup = user.username ? tx("Réinitialisation requise", "Password reset required") : tx("Compte à configurer", "Account setup required");
+          identity.append(el("strong", "", user.label), el("span", user.disabled ? "pill danger-text" : "pill", user.disabled ? tx("Révoqué", "Revoked") : user.needsSetup ? setup : tx("Actif", "Active")), el("p", "muted", tx("Nom d’utilisateur : ", "Username: ") + (user.username ?? "—")));
+          head.append(identity, btn(user.disabled ? tx("Réactiver", "Re-enable") : tx("Révoquer", "Revoke"), () => confirmAction(user.disabled ? tx("Réactiver ce membre ?", "Re-enable this member?") : tx("Révoquer tous ses accès ?", "Revoke all their access?"), user.disabled ? tx("Une nouvelle invitation sera nécessaire : ", "A new invitation will be required: ") + invitationPurpose(user.username ? "reset" : "signup") : tx("Les sessions et les invitations en attente seront invalidées. Le nom d’utilisateur restera réservé.", "Sessions and pending invitations will be invalidated. The username stays reserved."), async () => { await api("admin/users/" + user.id, { disabled: !user.disabled }, "PATCH"); await changed(); await render() }, !user.disabled), user.disabled ? "" : "danger-text"));
           card.append(head);
           const memberships = state.memberships.filter((m: any) => m.userId === user.id);
           for (const membership of memberships) {
@@ -53,7 +56,7 @@ export function administer(api: Api, changed: () => Promise<void>): void {
           content.append(card);
         }
       } else {
-        content.append(el("p", "muted", tx("Invitation à usage unique, valide 24 h. Après la première connexion, le membre reçoit son code personnel. Ne partage jamais les codes dans un lien.", "Single-use invitation, valid for 24 hours. After first sign-in, the member receives a personal access code. Never put codes in a URL.")));
+        content.append(el("p", "muted", tx("Les codes à usage unique, valides 24 h, servent uniquement à créer un compte ou à réinitialiser son mot de passe. Ne partage jamais un code dans un lien. Réactive d’abord les membres révoqués.", "Single-use codes are valid for 24 hours and are only for account creation or password reset. Never share a code in a URL. Re-enable revoked members first.")));
         const sharing = el("div", "sharing-help");
         sharing.append(el("p", "", tx("Portail client : Config → Endpoints → Linked Notes. Ouvre l’URL publique suivie de /client/. Le lien ne contient aucun code.", "Client portal: Config → Endpoints → Linked Notes. Open the public URL followed by /client/. The link contains no code.")));
         void api("admin/client-url").then(data => {
@@ -62,18 +65,21 @@ export function administer(api: Api, changed: () => Promise<void>): void {
         }).catch(() => {}); content.append(sharing);
         if (!state.vaults.length) { content.append(el("p", "empty", tx("Crée d’abord un coffre.", "Create a vault first."))); return }
         const form = el("form", "invite-form"), label = input("", tx("Nom ou pseudonyme", "Name or nickname")); label.required = true; label.maxLength = 120;
-        const existing = select([{ value: "", label: tx("Nouveau membre", "New member") }, ...state.users.filter((u: any) => !u.disabled).map((u: any) => ({ value: u.id, label: tx("Récupération : ", "Recovery: ") + u.label }))]);
+        const existing = select([{ value: "", label: invitationPurpose("signup") + " · " + tx("Nouveau membre", "New member") }, ...state.users.filter((u: any) => !u.disabled).map((u: any) => ({ value: u.id, label: invitationPurpose(u.username ? "reset" : "signup") + " · " + u.label + (u.username ? ` (${u.username})` : "") }))]);
         existing.onchange = () => { label.value = existing.value ? userName(existing.value) : ""; label.readOnly = !!existing.value };
         const vault = select(state.vaults.map((v: any) => ({ value: v.id, label: v.name }))), role = select([{ value: "reader", label: tx("Lecture seule", "Read only") }, { value: "editor", label: tx("Édition", "Edit") }]);
         const submit = el("button", "primary", tx("Générer l’invitation", "Generate invitation")); submit.type = "submit";
         form.append(field(tx("Destinataire", "Recipient"), existing), field(tx("Nom du membre", "Member name"), label), field(tx("Coffre", "Vault"), vault), field(tx("Droit", "Permission"), role), submit);
         form.onsubmit = async e => {
-          e.preventDefault(); submit.disabled = true;
+          e.preventDefault(); if (submit.disabled || request !== epoch || !form.isConnected) return;
+          submit.disabled = true; setDialogBusy(body, true); for (const b of Object.values(tabButtons)) b.disabled = true;
           try {
             const invite = await api("admin/invites", { label: label.value.trim(), vaultId: vault.value, role: role.value, ...(existing.value ? { userId: existing.value } : {}) }, "POST");
-            dialog(tx("Invitation prête", "Invitation ready"), (box, close) => { secretBox(box, invite.code, tx("Envoie ce code au destinataire par un canal privé. Expiration : ", "Send this code privately to its recipient. Expires: ") + new Date(invite.expiresAt).toLocaleString()); box.append(btn(tx("Terminé", "Done"), close, "primary")) });
-            await changed(); await render();
-          } catch (e) { notice(errorText(e), true) } finally { submit.disabled = false }
+            if (!body.isConnected) return;
+            dialog(invitationPurpose(invite.purpose), (box, close) => { invitationCodeBox(box, invite.code, tx("Envoie ce code au destinataire par un canal privé. Expiration : ", "Send this code privately to its recipient. Expires: ") + new Date(invite.expiresAt).toLocaleString()); box.append(btn(tx("Terminé", "Done"), close, "primary")) });
+            await changed(); if (request === epoch && body.isConnected) await render();
+          } catch (e) { if (body.isConnected) notice(errorText(e), true) }
+          finally { setDialogBusy(body, false); submit.disabled = false; for (const b of Object.values(tabButtons)) b.disabled = false }
         }; content.append(form);
         const list = el("div", "invite-list"), pageSize = 60, pages = Math.max(1, Math.ceil(state.invites.length / pageSize));
         invitePage = Math.min(invitePage, pages - 1);
@@ -83,7 +89,7 @@ export function administer(api: Api, changed: () => Promise<void>): void {
         const count = el("span", "muted", `${state.invites.length} ${tx("invitations", "invitations")} · ${invitePage + 1}/${pages}`); count.setAttribute("aria-live", "polite");
         pager.append(previous, count, next);
         for (const invite of state.invites.slice(invitePage * pageSize, (invitePage + 1) * pageSize)) {
-          const row = el("div", "admin-row"), text = el("div"); text.append(el("strong", "", invite.label || userName(invite.userId)), el("p", "muted", `${vaultName(invite.vaultId)} · ${invite.role === "editor" ? tx("Édition", "Edit") : tx("Lecture", "Read")} · ${invite.usedAt ? tx("Utilisée", "Used") : invite.revoked ? tx("Révoquée", "Revoked") : new Date(invite.expiresAt).toLocaleString()}`)); row.append(text);
+          const row = el("div", "admin-row"), text = el("div"); text.append(el("strong", "", invite.label || userName(invite.userId)), el("p", "muted", `${invitationPurpose(invite.purpose)} · ${vaultName(invite.vaultId)} · ${invite.role === "editor" ? tx("Édition", "Edit") : tx("Lecture", "Read")} · ${invite.usedAt ? tx("Utilisée", "Used") : invite.revoked ? tx("Révoquée", "Revoked") : new Date(invite.expiresAt).toLocaleString()}`)); row.append(text);
           if (!invite.usedAt && !invite.revoked) row.append(btn(tx("Annuler", "Cancel"), async () => { await api("admin/invites/" + invite.id, {}, "DELETE"); await render() })); list.append(row);
         }
         content.append(list, pager);

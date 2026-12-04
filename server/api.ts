@@ -20,25 +20,30 @@ export function createService({ dataDir, pageToken, ownerToken }: ServiceOptions
     if (owner) {
       if ((!development || ownerToken) && !matches(req.headers.get("x-open-bot-owner-token"), ownerToken)) fail(401, "unauthorized");
     } else {
-      if (parts.length === 1 && parts[0] === "login" && method === "POST") {
-        store.startLogin();
-        const body = await readJson(req, ["code"]);
+      const route = parts.length === 1 ? parts[0] : null;
+      if (method === "POST" && (route === "login" || route === "register" || route === "reset-password" || route === "change-password")) {
+        store.auth.startAuth();
+      }
+      if (method === "POST" && (route === "login" || route === "register" || route === "reset-password")) {
+        const body = await readJson(req, ["username", "password", "code"]);
         if (closed) fail(503, "unavailable");
-        return json(store.login(body.code));
+        if (route === "login") return json(await store.auth.login(body));
+        return json(await store.auth.redeem(route === "register" ? "signup" : "reset", body), route === "register" ? 201 : 200);
       }
       const token = req.headers.get("x-linked-notes-session") ?? "";
       if (!validSession(token)) fail(401, "unauthorized");
       principal = hash(token);
-      store.me(principal);
-      if (parts.length === 1) {
-        if (parts[0] === "me" && method === "GET") {
-          const { id, label, expiresAt } = store.me(principal);
-          return json({ user: { id, label }, expiresAt });
-        }
-        if ((parts[0] === "logout" || parts[0] === "rotate-code") && method === "POST") {
-          await readJson(req, []);
-          return json(parts[0] === "logout" ? store.logout(principal) : store.rotate(principal));
-        }
+      const { id, label, username, expiresAt } = store.auth.me(principal);
+      if (route === "me" && method === "GET") return json({ user: { id, label, username }, expiresAt });
+      if (route === "logout" && method === "POST") {
+        await readJson(req, []);
+        return json(store.auth.logout(principal));
+      }
+      if (route === "change-password" && method === "POST") {
+        store.auth.startChange(principal);
+        const body = await readJson(req, ["currentPassword", "newPassword"]);
+        if (closed) fail(503, "unavailable");
+        return json(await store.auth.change(principal, body));
       }
     }
     if (owner && parts[0] === "admin") {
@@ -50,13 +55,13 @@ export function createService({ dataDir, pageToken, ownerToken }: ServiceOptions
         const body = await readJson(req, ["name"]); return json({ vault: store.renameVault(identifier(parts[2]), body.name) });
       }
       if (method === "POST" && parts.length === 2 && parts[1] === "invites") {
-        return json(store.invite(await readJson(req, ["label", "vaultId", "role", "userId"])), 201);
+        return json(store.auth.invite(await readJson(req, ["label", "vaultId", "role", "userId"])), 201);
       }
       if (method === "DELETE" && parts.length === 3 && parts[1] === "invites") {
-        await readJson(req, []); return json(store.revokeInvite(identifier(parts[2])));
+        await readJson(req, []); return json(store.auth.revokeInvite(identifier(parts[2])));
       }
       if (method === "PATCH" && parts.length === 3 && parts[1] === "users") {
-        const body = await readJson(req, ["disabled"]); return json(store.setDisabled(identifier(parts[2]), body.disabled));
+        const body = await readJson(req, ["disabled"]); return json(store.auth.setDisabled(identifier(parts[2]), body.disabled));
       }
       if ((method === "PUT" || method === "DELETE") && parts.length === 2 && parts[1] === "memberships") {
         return json(store.membership(await readJson(req, method === "PUT" ? ["userId", "vaultId", "role"] : ["userId", "vaultId"]), method === "DELETE"));

@@ -13,24 +13,26 @@
 - Import de fichiers/dossiers `.md` et d’exports JSON Linked Notes, sans écrasement.
 - Export ZIP de vrais fichiers Markdown, réutilisables dans Obsidian, et export JSON.
 - Administration native dans le dashboard, sans deuxième mot de passe.
-- Portail client distinct avec invitations à usage unique (24 h), puis code d’accès personnel.
+- Portail client distinct : invitation à usage unique (24 h) pour créer un compte, puis connexion par nom d’utilisateur et mot de passe.
 - Plusieurs utilisateurs, droits lecture/édition par coffre, récupération d’accès et révocation immédiate.
 - Protection contre l’écrasement concurrent : un conflit conserve le brouillon, sans remplacement silencieux.
 - FR/EN et thèmes clair/sombre suivant le dashboard/système, interface mobile, aucune dépendance externe ni clé fournisseur.
 
 ## Installation
 
-Depuis le marketplace : `ob-plugin install linked-notes`.
+Depuis le marketplace, lorsque la version est approuvée : `ob-plugin install linked-notes`. Une release GitHub ou une soumission ne vaut pas approbation; une installation locale vérifiée reste possible avec `ob-plugin install --path <dossier-du-projet>`.
 
 Ouvre **Dashboards → Linked Notes → Coffres et accès**, crée un coffre, puis une invitation. Le plugin démarre vide : aucun compte ni texte de démonstration n’est créé.
 
 Pour le portail : **Config → Endpoints → Linked Notes**, copie l’URL publique HTTPS et ajoute `/client/`. Le panneau Invitations affiche aussi ce lien lorsqu’une origine publique est configurée. Envoie le code séparément, par un canal privé. L’accès au portail n’accorde jamais l’administration du dashboard.
 
-Les invitations sont consommées une seule fois. À la première connexion, le client reçoit un **nouveau code personnel**, affiché une seule fois, à conserver dans un gestionnaire de mots de passe. Ce code est un secret, pas un PIN court. Le propriétaire peut révoquer l’utilisateur ou émettre une invitation de récupération.
+Le client ouvre **Créer mon compte**, saisit son invitation et choisit son **nom d’utilisateur et son mot de passe**. Le code est consommé une seule fois à la création; il ne sert jamais aux connexions suivantes. Ensuite, le client utilise **Connexion** avec ses identifiants habituels. Aucun code personnel permanent n’est généré. Le propriétaire peut révoquer l’utilisateur ou émettre un code de réinitialisation du mot de passe, lui aussi à usage unique et distinct d’une connexion normale.
+
+Les noms d’utilisateur sont uniques sans distinction de casse (3–40 caractères : lettres ASCII, chiffres, `.`, `_`, `-`). Les mots de passe conservent exactement leur saisie, entre 12 et 256 caractères, et sont hachés avec **Argon2id**; ils ne sont jamais conservés en clair. La confirmation du mot de passe est demandée lors de la création et de la réinitialisation.
 
 ## Sécurité et conservation
 
-- Sessions de 8 h, secrets aléatoires de 256 bits, stockage des empreintes SHA-256 uniquement.
+- Sessions de 8 h, invitations et sessions aléatoires de 256 bits avec empreintes SHA-256 uniquement; mots de passe salés et hachés avec Argon2id (64 Mio, 3 passes).
 - Session conservée en mémoire dans la page, jamais dans une URL, un cookie ou le stockage navigateur. Rechargement = nouvelle connexion.
 - Limitation persistante des tentatives de connexion et vérification des droits à chaque requête.
 - API propriétaire protégée par les preuves page **et** owner du dashboard; seuls `/client`, `/client/*` et `/client-api/*` sont publics.
@@ -38,6 +40,7 @@ Les invitations sont consommées une seule fois. À la première connexion, le c
 - SQLite local dans `~/.open-bot/pages-data/linked-notes/`, répertoire privé; export utilisateur sans secrets ni comptes.
 - Les notes sont stockées **en clair sur le disque du bureau**. Ce n’est ni du chiffrement de bout en bout ni un coffre-fort de secrets. HTTPS dépend de l’origine publique configurée dans open-bot.
 - La désinstallation/mise à jour ne détruit pas la base locale. Sauvegarde du bureau ou export des coffres recommandé.
+- Mise à jour depuis la connexion par code : les notes, identités et droits sont conservés, mais les anciens codes personnels et sessions sont invalidés. Un compte sans nom d’utilisateur/mot de passe doit recevoir une nouvelle invitation de configuration. Le propriétaire ne choisit pas le mot de passe à la place du client.
 
 ## Limites explicites
 
@@ -65,6 +68,6 @@ ob-plugin install --path .
 
 Linked Notes is an original Obsidian-inspired Markdown knowledge base for open-bot, with multiple isolated vaults, folders, backlinks, tags, graph, search, revisions, trash and portable Markdown ZIP exports. It is not affiliated with Obsidian and does not bundle its proprietary application or assets.
 
-Owners administer vaults and access in the dashboard. Clients use the separate HTTPS `/client/` portal: a single-use 24-hour invitation yields a personal access code shown once. Reader/editor membership is checked on every request; revocation immediately invalidates credentials and sessions. Sessions last eight hours and stay in page memory only. No API keys, external services, telemetry or AI are required.
+Owners administer vaults and access in the dashboard. Clients use the separate HTTPS `/client/` portal: a single-use 24-hour invitation authorizes account creation, where the client chooses a username and password. Later sign-ins use that username/password, never the invitation or a generated access code. Passwords use salted Argon2id hashes; reset codes are separate, owner-issued and single-use. Reader/editor membership is checked on every request; revocation invalidates credentials and sessions. Sessions last eight hours and stay in page memory only. No API keys, external services, telemetry or AI are required. Upgrading from the old code-login version preserves notes and identities but invalidates legacy credentials; unconfigured accounts require a fresh setup invitation.
 
 Notes are plaintext in the desktop’s private local SQLite database, not end-to-end encrypted. Save explicitly; unsaved drafts are not persisted across reloads. Concurrent updates return conflicts instead of overwriting. Markdown files interoperate with Obsidian; community plugins, Canvas/Bases, attachments, Sync/Publish and real-time CRDT editing are not implemented. See the limits and configuration guide above.
